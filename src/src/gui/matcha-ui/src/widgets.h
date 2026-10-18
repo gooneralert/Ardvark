@@ -59,6 +59,10 @@ namespace ui
     constexpr float fill_height = -1.0f;
 
     void column(int index);
+    // Places the next panel at (x, y) inside the current window instead of the
+    // menu's fixed columns. Tool windows (players, lua, explorer, ...) call this
+    // so they can reuse the same panels/boxes/controls as the main menu.
+    void begin_area(float x, float y, float width, float height);
     void begin_frame();
     float frame_content_bottom();
     void begin_panel(const char* title, float height = 0);

@@ -3,6 +3,7 @@
 #include "lua_window.h"
 #include "editor/lua_editor.h"
 #include "widgets/text.h"
+#include "matcha_tool.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "features/lua/LuaExecutor.h"
@@ -26,8 +27,8 @@ namespace fs = std::filesystem;
 
 namespace gui
 {
-    static const ImVec4 border_outer = ImVec4(1.f, 1.f, 1.f, 30.f / 255.f); // matcha hairline (the menu card outline)
-    static const ImVec4 border_inner = ImVec4(1.f, 1.f, 1.f, 0.16f); // translucent white hairline
+    static const ImVec4 border_outer = ImColor(col::border);   // matcha card hairline
+    static const ImVec4 border_inner = ImColor(col::outline);  // matcha panel hairline
 
     struct lua_tab
     {
@@ -90,51 +91,36 @@ namespace gui
             err_inited = true;
         }
 
-        constexpr float panel_h = 120.f;
-        constexpr float gap = 4.f;
-        constexpr float margin = 3.f;
+        constexpr float panel_h = 130.f;
+        constexpr float gap = 8.f;
 
+        matcha_tool::push_scope();
         ImGui::SetNextWindowPos(ImVec2(lua_pos.x, lua_pos.y + lua_size.y + gap), ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(lua_size.x, panel_h), ImGuiCond_Always);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_outer);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(30.f / 255.f, 30.f / 255.f, 39.f / 255.f, 176.f / 255.f));  // matcha card fill over the DWM blur
-        ImGui::Begin("##lua_errors", nullptr,
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.f, 0.f, 0.f, 0.f));
+        bool visible = ImGui::Begin("##lua_errors", nullptr,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar |
             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus);
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-        {
-            const ImVec2 gp = ImGui::GetWindowPos();
-            const ImVec2 gs = ImGui::GetWindowSize();
-            glass::add_rect(gp.x, gp.y, gs.x, gs.y, 8.f, ImGui::GetStyle().Alpha);   // frosted panel for the output panel
-        }
+        ImGui::PopStyleColor();
 
-        ImVec2 wp = ImGui::GetWindowPos();
-        ImVec2 ws = ImGui::GetWindowSize();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
         sync_output_from_log();
 
-        // frosted-glass backdrop for the whole panel, tinted by the gui glass
-        // tint slider like the main menu (fade follows the window's style alpha)
-        const float fa = ImGui::GetStyle().Alpha;
-        glass::draw(draw, ImVec2(wp.x + 1.f, wp.y + 1.f), ImVec2(wp.x + ws.x - 1.f, wp.y + ws.y - 1.f), 8.f, fa);
-        glass::draw_header(draw, wp, ws, 18.f, fa);
-
-        ImU32 title_col = err_has_errors ? IM_COL32(220, 90, 90, 255) : IM_COL32(110, 200, 120, 255);
-        widgets::text_outlined(draw, ImVec2(wp.x + 8.f, wp.y + 4.f), title_col, "output");
-
-        ImGui::SetCursorPos(ImVec2(margin, 18.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_inner);
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.06f, 0.06f, 0.07f, 0.55f));  // translucent - lets the glass show
-        float body_h = ws.y - 18.f - margin;
-        float body_w = ws.x - margin * 2.f;
-        err_ed.readonly = true;
-        err_ed.render("##lua_err_ed", ImVec2(body_w, body_h));
-        ImGui::PopStyleColor(2);
+        if (visible)
+        {
+            // matcha card chrome; the error state tints the title's accent dot
+            matcha_tool::rect b = matcha_tool::card("output", nullptr, 26.f, 6.f);
+            matcha_tool::body_bg_begin();
+            ImGui::SetCursorPos(ImVec2(b.x, b.y));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, col::control);
+            err_ed.readonly = true;
+            err_ed.render("##lua_err_ed", ImVec2(b.w, b.h));
+            ImGui::PopStyleColor();
+            matcha_tool::body_bg_end();
+        }
 
         ImGui::End();
+        matcha_tool::pop_scope();
 
         ImGuiWindow* out = ImGui::FindWindowByName("##lua_errors");
         ImGuiWindow* lua = ImGui::FindWindowByName("##lua_window");
@@ -290,17 +276,17 @@ namespace gui
         bool clicked = ImGui::IsItemClicked();
 
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        constexpr float rnd = 6.f;   // matches the main menu glass buttons
-        draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.07f)), rnd);
+        constexpr float rnd = 4.f;   // matcha's button rounding
+        draw->AddRectFilled(min, max, col::button, rnd);
         if (held)
-            draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.16f)), rnd);
+            draw->AddRectFilled(min, max, col::control, rnd);
         else if (hovered)
-            draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.12f)), rnd);
-        draw->AddRect(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.14f)), rnd);
+            draw->AddRectFilled(min, max, col::hovered, rnd);
+        draw->AddRect(min, max, col::white(10), rnd);
 
         ImVec2 ts = ImGui::CalcTextSize(label);
-        widgets::text_outlined(draw, ImVec2(min.x + (max.x - min.x - ts.x) * 0.5f, min.y + (max.y - min.y - ts.y) * 0.5f),
-            ImGui::GetColorU32(ImVec4(0.9f, 0.9f, 0.9f, 1.f)), label);
+        draw->AddText(ImVec2(min.x + (max.x - min.x - ts.x) * 0.5f, min.y + (max.y - min.y - ts.y) * 0.5f),
+            hovered ? col::bright : col::text, label);
 
         ImGui::PopID();
         return clicked;
@@ -336,75 +322,46 @@ namespace gui
             scripts = list_scripts();
         }
 
-        constexpr float title_h = 24.f;
+        constexpr float title_h = 30.f;
         constexpr float btn_h = 28.f;
-        constexpr float margin = 3.f;
-        constexpr float gap = 6.f;
+        constexpr float gap = 8.f;
         constexpr float tab_h = 24.f;
+        constexpr float margin = 8.f;
 
         ImVec2 center = ImGui::GetMainViewport()->GetCenter();
         ImGui::SetNextWindowPos(ImVec2(center.x + 40.f, center.y - 20.f), ImGuiCond_Once, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(560.f, 360.f), ImGuiCond_Once);
+        ImGui::SetNextWindowSize(ImVec2(620.f, 420.f), ImGuiCond_Once);
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_outer);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(30.f / 255.f, 30.f / 255.f, 39.f / 255.f, 176.f / 255.f));  // matcha card fill over the DWM blur
+        matcha_tool::push_scope();
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.f, 0.f, 0.f, 0.f));
         bool visible = ImGui::Begin("##lua_window", nullptr,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | 0);
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-        if (visible)
-        {
-            const ImVec2 gp = ImGui::GetWindowPos();
-            const ImVec2 gs = ImGui::GetWindowSize();
-            glass::add_rect(gp.x, gp.y, gs.x, gs.y, 8.f, ImGui::GetStyle().Alpha);   // frosted panel for this window
-        }
+        ImGui::PopStyleColor();
 
         if (!visible)
         {
+            matcha_tool::pop_scope();
             ImGui::End();
             return;
         }
 
         ImVec2 wp = ImGui::GetWindowPos();
         ImVec2 ws = ImGui::GetWindowSize();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
+        matcha_tool::rect body = matcha_tool::card("lua", open, title_h, margin);
+        matcha_tool::body_bg_begin();
 
-        // frosted-glass backdrop for the whole window, tinted by the gui glass
-        // tint slider like the main menu (fade follows the window's style alpha)
-        const float fa = ImGui::GetStyle().Alpha;
-        glass::draw(draw, ImVec2(wp.x + 1.f, wp.y + 1.f), ImVec2(wp.x + ws.x - 1.f, wp.y + ws.y - 1.f), 8.f, fa);
-        glass::draw_header(draw, wp, ws, title_h, fa);
+        const float body_w = body.w;
+        const float body_h = body.h - btn_h - gap;
 
-        widgets::text_outlined(draw, ImVec2(wp.x + 10.f, wp.y + (title_h - ImGui::CalcTextSize("Lua").y) * 0.5f),
-            IM_COL32(230, 230, 230, 255), "Lua");
-
-        ImVec2 xsz = ImGui::CalcTextSize("X");
-        ImVec2 xmin(wp.x + ws.x - xsz.x - 14.f, wp.y);
-        ImGui::SetCursorScreenPos(xmin);
-        ImGui::InvisibleButton("##lua_close", ImVec2(xsz.x + 14.f, title_h));
-        bool xhov = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked())
-            *open = false;
-        widgets::text_outlined(draw, ImVec2(xmin.x + 7.f, wp.y + (title_h - xsz.y) * 0.5f),
-            xhov ? IM_COL32(255, 255, 255, 255) : IM_COL32(160, 160, 160, 255), "X");
-
-        float body_top = title_h + margin;
-        float body_h = ws.y - body_top - margin - btn_h - margin;
-        float body_w = ws.x - margin * 2.f;
-
-        ImGui::SetCursorPos(ImVec2(margin, body_top));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_inner);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
+        ImGui::SetCursorPos(ImVec2(body.x, body.y));
         ImGui::BeginChild("##lua_body", ImVec2(body_w, body_h), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
-        ImGui::PopStyleVar();
 
-        float list_w = body_w * 0.22f;
-        if (list_w < 130.f) list_w = 130.f;
-        float ed_w = body_w - list_w - gap - margin * 2.f;
-        float inner_h = body_h - margin * 2.f;
+        float list_w = body_w * 0.24f;
+        if (list_w < 140.f) list_w = 140.f;
+        float ed_w = body_w - list_w - gap;
+        float inner_h = body_h;
 
-        ImGui::SetCursorPos(ImVec2(margin, margin));
+        ImGui::SetCursorPos(ImVec2(0.f, 0.f));
         ImGui::BeginChild("##lua_left", ImVec2(ed_w, inner_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
 
         int close_request = -1;
@@ -467,7 +424,7 @@ namespace gui
                 tab_scroll -= io.MouseWheel * 40.f;
             tab_scroll = std::clamp(tab_scroll, 0.f, max_scroll);
 
-            dl->AddLine(ImVec2(bar_pos.x, bar_pos.y + tab_h - 1.f), ImVec2(bar_pos.x + ed_w, bar_pos.y + tab_h - 1.f), ImGui::GetColorU32(border_inner));
+            dl->AddLine(ImVec2(bar_pos.x, bar_pos.y + tab_h - 1.f), ImVec2(bar_pos.x + ed_w, bar_pos.y + tab_h - 1.f), col::divider);
             dl->PushClipRect(bar_pos, ImVec2(bar_pos.x + tabs_view_w, bar_pos.y + tab_h), true);
 
             float x = bar_pos.x - tab_scroll;
@@ -513,15 +470,15 @@ namespace gui
                 if (visible)
                 {
                     if (active || renaming)
-                        dl->AddRectFilled(tmin, ImVec2(tmax.x, tmax.y - 1.f), ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.08f)));
+                        dl->AddRectFilled(tmin, ImVec2(tmax.x, tmax.y - 1.f), col::white(20));
                     else if (hovered)
-                        dl->AddRectFilled(tmin, ImVec2(tmax.x, tmax.y - 1.f), ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.04f)));
+                        dl->AddRectFilled(tmin, ImVec2(tmax.x, tmax.y - 1.f), col::white(12));
 
                     if (i > 0)
-                        dl->AddLine(ImVec2(tmin.x, tmin.y + 4.f), ImVec2(tmin.x, tmax.y - 5.f), ImGui::GetColorU32(border_inner));
+                        dl->AddLine(ImVec2(tmin.x, tmin.y + 4.f), ImVec2(tmin.x, tmax.y - 5.f), col::divider);
 
                     if (active || renaming)
-                        dl->AddLine(ImVec2(tmin.x, tmin.y), ImVec2(tmax.x, tmin.y), ImGui::GetColorU32(ImVec4(0.9f, 0.9f, 0.9f, 0.6f)));
+                        dl->AddLine(ImVec2(tmin.x, tmin.y), ImVec2(tmax.x, tmin.y), col::accent);
                 }
 
                 if (renaming && visible)
@@ -554,12 +511,12 @@ namespace gui
                 }
                 else if (visible)
                 {
-                    ImU32 text_col = ImGui::GetColorU32(active ? ImVec4(1.f, 1.f, 1.f, 1.f) : ImVec4(0.6f, 0.6f, 0.6f, 1.f));
-                    widgets::text_outlined(dl, ImVec2(tmin.x + tab_pad_x, tmin.y + (tab_h - ts.y) * 0.5f), text_col, tabs[i].name.c_str());
+                    ImU32 text_col = active ? col::accent : col::text;
+                    dl->AddText(ImVec2(tmin.x + tab_pad_x, tmin.y + (tab_h - ts.y) * 0.5f), text_col, tabs[i].name.c_str());
 
                     ImVec2 cx_pos(tmin.x + label_w, tmin.y + (tab_h - ts.y) * 0.5f);
-                    ImU32 cx_col = ImGui::GetColorU32(close_hov ? ImVec4(1.f, 1.f, 1.f, 1.f) : ImVec4(0.45f, 0.45f, 0.45f, 1.f));
-                    widgets::text_outlined(dl, cx_pos, cx_col, "x");
+                    ImU32 cx_col = close_hov ? col::text : col::dim;
+                    dl->AddText(cx_pos, cx_col, "x");
                 }
 
                 x += tw;
@@ -575,10 +532,10 @@ namespace gui
             if (ImGui::IsItemClicked())
                 new_tab_request = 1;
             if (plus_hovered)
-                dl->AddRectFilled(pmin, ImVec2(pmax.x, pmax.y - 1.f), ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.06f)));
+                dl->AddRectFilled(pmin, ImVec2(pmax.x, pmax.y - 1.f), col::white(12));
             ImVec2 plus_ts = ImGui::CalcTextSize("+");
-            ImU32 plus_col = ImGui::GetColorU32(plus_hovered ? ImVec4(1.f, 1.f, 1.f, 1.f) : ImVec4(0.55f, 0.55f, 0.55f, 1.f));
-            widgets::text_outlined(dl, ImVec2(pmin.x + (plus_w - plus_ts.x) * 0.5f, pmin.y + (tab_h - plus_ts.y) * 0.5f), plus_col, "+");
+            ImU32 plus_col = plus_hovered ? col::text : col::dim;
+            dl->AddText(ImVec2(pmin.x + (plus_w - plus_ts.x) * 0.5f, pmin.y + (tab_h - plus_ts.y) * 0.5f), plus_col, "+");
 
             ImGui::SetCursorScreenPos(ImVec2(bar_pos.x, bar_pos.y + tab_h));
         }
@@ -604,8 +561,8 @@ namespace gui
             rename_focus_pending = true;
         }
 
-        ImGui::PushStyleColor(ImGuiCol_Border, border_inner);
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.06f, 0.06f, 0.07f, 0.55f));  // translucent - lets the glass show
+        ImGui::PushStyleColor(ImGuiCol_Border, col::frame);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, col::control);
         float ed_h = ImGui::GetContentRegionAvail().y;
         if (active_tab >= 0 && active_tab < (int)tabs.size())
         {
@@ -617,7 +574,7 @@ namespace gui
             ImVec2 avail = ImGui::GetContentRegionAvail();
             ImVec2 msg_size = ImGui::CalcTextSize("no file open");
             ImGui::SetCursorPos(ImVec2((avail.x - msg_size.x) * 0.5f, (avail.y - msg_size.y) * 0.5f));
-            ImGui::TextColored(ImVec4(0.45f, 0.45f, 0.45f, 1.f), "no file open");
+            ImGui::TextColored(ImColor(col::dim), "no file open");
             ImGui::EndChild();
         }
         ImGui::PopStyleColor(2);
@@ -626,50 +583,33 @@ namespace gui
 
         ImGui::SameLine(0.f, gap);
 
-        ImGui::BeginChild("##lua_list", ImVec2(list_w - margin, inner_h), ImGuiChildFlags_Borders, ImGuiWindowFlags_None);
+        ImGui::BeginChild("##lua_list", ImVec2(list_w, inner_h), ImGuiChildFlags_None, ImGuiWindowFlags_None);
         {
-            constexpr float item_h = 24.f;
-            constexpr float text_pad_x = 8.f;
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.f, 0.f, 0.f, 0.f));
-            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
-            ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.f, 0.f, 0.f, 0.f));
-
+            std::vector<const char*> names;
+            names.reserve(scripts.size());
+            int sel = -1;
             for (int i = 0; i < (int)scripts.size(); ++i)
             {
-                const std::string& name = scripts[i];
-                int open_idx = find_tab(tabs, name);
-                bool is_active = (open_idx >= 0 && open_idx == active_tab);
-                bool is_open = (open_idx >= 0);
-
-                ImGui::PushID(i);
-                ImVec2 item_pos = ImGui::GetCursorScreenPos();
-                float item_w = ImGui::GetContentRegionAvail().x;
-                ImVec2 item_max(item_pos.x + item_w, item_pos.y + item_h);
-
-                if (ImGui::Selectable("", is_active, 0, ImVec2(item_w, item_h)))
-                    open_tab(tabs, active_tab, name);
-
-                bool hovered = ImGui::IsItemHovered();
-                if (hovered && !is_active)
-                    dl->AddRectFilled(item_pos, item_max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.06f)));
-                if (is_active)
-                    dl->AddRect(ImVec2(item_pos.x + 2.f, item_pos.y + 2.f), ImVec2(item_max.x - 2.f, item_max.y - 2.f), ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.35f)));
-
-                ImVec2 ts = ImGui::CalcTextSize(name.c_str());
-                ImU32 text_col = ImGui::GetColorU32(is_active ? ImVec4(1.f, 1.f, 1.f, 1.f) : (is_open ? ImVec4(0.8f, 0.8f, 0.8f, 1.f) : ImVec4(0.55f, 0.55f, 0.55f, 1.f)));
-                widgets::text_outlined(dl, ImVec2(item_pos.x + text_pad_x, item_pos.y + (item_h - ts.y) * 0.5f), text_col, name.c_str());
-
-                ImGui::PopID();
+                names.push_back(scripts[i].c_str());
+                if (find_tab(tabs, scripts[i]) == active_tab)
+                    sel = i;
             }
 
-            ImGui::PopStyleColor(3);
+            if (names.empty())
+            {
+                ui::row("no scripts", col::dim);
+            }
+            else
+            {
+                int chosen = sel;
+                if (ui::list("##lua_scripts", names, chosen, ImGui::GetContentRegionAvail().y))
+                    open_tab(tabs, active_tab, scripts[chosen]);
+            }
         }
         ImGui::EndChild();
 
         ImGui::EndChild();
-        ImGui::PopStyleColor();
+        matcha_tool::body_bg_end();
 
         float btn_y = ws.y - margin - btn_h;
         float total_w = ws.x - margin * 2.f;
@@ -722,6 +662,7 @@ namespace gui
 
         ImVec2 lua_pos = wp;
         ImVec2 lua_size = ws;
+        matcha_tool::pop_scope();
         ImGui::End();
 
         render_lua_output_panel(lua_pos, lua_size);

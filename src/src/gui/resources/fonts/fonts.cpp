@@ -71,6 +71,30 @@ namespace fonts {
         io.Fonts->AddFontFromMemoryTTF(Tahoma, sizeof(Tahoma), size, &cfg, ranges_cyr);
     }
 
+    // Lucide - the icon face the Matcha UI remake merges into Inter (the tab
+    // rail glyphs, combo chevrons, footer icons). The remake ships the .ttf in
+    // its assets/fonts folder; the post-build step copies it next to the exe.
+    // Merged onto whichever Inter weight was just added so the shared matcha
+    // widgets draw their glyphs in the overlay context too.
+    static void merge_lucide(ImGuiIO& io, float size, const std::string& dir)
+    {
+        const std::string tries[3] = {
+            dir + "assets\\fonts\\lucide.ttf",
+            dir + "..\\..\\src\\gui\\matcha-ui\\assets\\fonts\\lucide.ttf",
+            std::string("src/gui/matcha-ui/assets/fonts/lucide.ttf"),
+        };
+
+        for (const std::string& p : tries)
+        {
+            ImFontConfig cfg;
+            cfg.MergeMode = true;
+            cfg.GlyphOffset = { 0, 1 };
+            cfg.Flags = ImFontFlags_NoLoadError;   // probing three paths
+            if (io.Fonts->AddFontFromFileTTF(p.c_str(), size, &cfg))
+                return;
+        }
+    }
+
     // Proxima Soft weights that ship as .ttf beside the exe (the post-build copy
     // puts them in a "fonts" folder) with the source tree as a fallback - the
     // same pattern the music player's Inter fonts use. Returns `def` when none
@@ -144,6 +168,7 @@ namespace fonts {
             cfg.SizePixels          = size;
             if (ImFont* f = io.Fonts->AddFontFromFileTTF(p.c_str(), size, &cfg, ranges))
             {
+                merge_lucide(io, size, dir);
                 merge_cyr(io, size, ranges_cyr);
                 return f;
             }

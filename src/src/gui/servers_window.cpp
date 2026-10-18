@@ -2,6 +2,7 @@
 #include "glass.h"
 #include "servers_window.h"
 #include "widgets/text.h"
+#include "matcha_tool.h"
 #include "imgui.h"
 #include "core/globals/Globals.h"
 #include "core/memory/Memory.h"
@@ -23,8 +24,8 @@
 
 namespace gui
 {
-    static const ImVec4 border_outer = ImVec4(1.f, 1.f, 1.f, 30.f / 255.f); // matcha hairline (the menu card outline)
-    static const ImVec4 border_inner = ImVec4(1.f, 1.f, 1.f, 0.16f); // translucent white hairline
+    static const ImVec4 border_outer = ImColor(col::border);   // matcha card hairline
+    static const ImVec4 border_inner = ImColor(col::outline);  // matcha panel hairline
 
     struct server_entry_t
     {
@@ -286,62 +287,33 @@ namespace gui
         ImU32 ping_color(int ping)
         {
             if (ping <= 0)
-                return IM_COL32(140, 140, 153, 255);
+                return col::dim;
             if (ping <= 70)
-                return IM_COL32(102, 224, 132, 255);
+                return col::green;
             if (ping <= 120)
-                return IM_COL32(242, 204, 89, 255);
-            return IM_COL32(242, 114, 102, 255);
+                return col::yellow;
+            return col::red;
         }
 
         ImU32 fill_ratio_color(int playing, int max_players)
         {
             if (max_players <= 0)
-                return IM_COL32(178, 178, 191, 255);
+                return col::bright;
 
             const float ratio = static_cast<float>(playing) / static_cast<float>(max_players);
             if (ratio >= 0.95f)
-                return IM_COL32(242, 114, 102, 255);
+                return col::red;
             if (ratio >= 0.75f)
-                return IM_COL32(242, 204, 89, 255);
-            return IM_COL32(191, 199, 216, 255);
-        }
-
-        bool action_button(const char* id, const char* label, ImVec2 min, ImVec2 max)
-        {
-            ImGui::PushID(id);
-            ImGui::SetCursorScreenPos(min);
-            ImGui::InvisibleButton("##act", ImVec2(max.x - min.x, max.y - min.y));
-            bool hovered = ImGui::IsItemHovered();
-            bool held = ImGui::IsItemActive();
-            bool clicked = ImGui::IsItemClicked();
-
-            ImDrawList* draw = ImGui::GetWindowDrawList();
-            constexpr float rnd = 6.f;   // matches the main menu glass buttons
-            draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.07f)), rnd);
-            if (held)
-                draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.16f)), rnd);
-            else if (hovered)
-                draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.12f)), rnd);
-            draw->AddRect(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.14f)), rnd);
-
-            ImVec2 ts = ImGui::CalcTextSize(label);
-            widgets::text_outlined(draw,
-                ImVec2(min.x + (max.x - min.x - ts.x) * 0.5f,
-                       min.y + (max.y - min.y - ts.y) * 0.5f),
-                ImGui::GetColorU32(ImVec4(0.9f, 0.9f, 0.9f, 1.f)), label);
-
-            ImGui::PopID();
-            return clicked;
+                return col::yellow;
+            return col::bright;
         }
 
         void info_row(ImVec2 pos, float width, const char* label, const char* value)
         {
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            widgets::text_outlined(dl, pos, IM_COL32(140, 140, 140, 255), label);
+            dl->AddText(pos, col::text, label);
             ImVec2 vs = ImGui::CalcTextSize(value);
-            widgets::text_outlined(dl, ImVec2(pos.x + width - vs.x, pos.y),
-                IM_COL32(230, 230, 230, 255), value);
+            dl->AddText(ImVec2(pos.x + width - vs.x, pos.y), col::bright, value);
         }
 
         void draw_server_list()
@@ -372,6 +344,12 @@ namespace gui
                 ImGuiTableFlags_PadOuterX |
                 ImGuiTableFlags_ScrollY;
 
+            ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, col::white(8));
+            ImGui::PushStyleColor(ImGuiCol_TableRowBg, ImVec4(0.f, 0.f, 0.f, 0.f));
+            ImGui::PushStyleColor(ImGuiCol_TableRowBgAlt, ImVec4(1.f, 1.f, 1.f, 0.03f));
+            ImGui::PushStyleColor(ImGuiCol_TableBorderLight, col::divider);
+            ImGui::PushStyleColor(ImGuiCol_TableBorderStrong, col::divider);
+
             if (ImGui::BeginTable("##server_table", 4, table_flags, ImVec2(-1.0f, -1.0f)))
             {
                 ImGui::TableSetupColumn("players", ImGuiTableColumnFlags_WidthFixed, 72.0f);
@@ -395,8 +373,7 @@ namespace gui
                     ImGui::TableNextRow(ImGuiTableRowFlags_None, 26.0f);
 
                     if (is_current)
-                        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0,
-                            IM_COL32(120, 160, 255, 28));
+                        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, col::tint);
 
                     ImGui::TableSetColumnIndex(0);
                     {
@@ -423,7 +400,7 @@ namespace gui
                             ImGui::TextUnformatted(server.id.c_str());
                             ImGui::TextDisabled("LMB copy  |  RMB join");
                             if (is_current)
-                                ImGui::TextColored(ImVec4(0.55f, 0.7f, 1.f, 1.f), "current server");
+                                ImGui::TextColored(ImColor(col::accent), "current server");
                             ImGui::EndTooltip();
                         }
 
@@ -452,6 +429,7 @@ namespace gui
 
                 ImGui::EndTable();
             }
+            ImGui::PopStyleColor(5);
 
             if (list.empty())
                 ImGui::TextDisabled(
@@ -464,9 +442,9 @@ namespace gui
         if (!open || !*open)
             return;
 
-        constexpr float title_h = 26.f;
-        constexpr float margin = 3.f;
-        constexpr float gap = 6.f;
+        constexpr float title_h = 30.f;
+        constexpr float margin = 8.f;
+        constexpr float gap = 8.f;
         constexpr float pad = 8.f;
 
         // первый показ — подтягиваем список сразу
@@ -494,59 +472,30 @@ namespace gui
         ImGui::SetNextWindowSize(ImVec2(720.f, 460.f), ImGuiCond_Always);
         ImGui::SetNextWindowSizeConstraints(ImVec2(560.f, 320.f), ImVec2(FLT_MAX, FLT_MAX));
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_outer);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(30.f / 255.f, 30.f / 255.f, 39.f / 255.f, 176.f / 255.f));  // matcha card fill over the DWM blur
+        matcha_tool::push_scope();
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.f, 0.f, 0.f, 0.f));
         bool visible = ImGui::Begin("##servers_window", nullptr,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
             ImGuiWindowFlags_NoScrollbar);
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-
-        if (visible)
-        {
-            const ImVec2 gp = ImGui::GetWindowPos();
-            const ImVec2 gs = ImGui::GetWindowSize();
-            glass::add_rect(gp.x, gp.y, gs.x, gs.y, 8.f, ImGui::GetStyle().Alpha);   // frosted panel for this window
-        }
+        ImGui::PopStyleColor();
 
         if (!visible)
         {
+            matcha_tool::pop_scope();
             ImGui::End();
             return;
         }
 
         ImVec2 wp = ImGui::GetWindowPos();
         ImVec2 ws = ImGui::GetWindowSize();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
+        matcha_tool::rect body = matcha_tool::card("server explorer", open, title_h, margin);
+        matcha_tool::body_bg_begin();
 
-        // frosted-glass backdrop for the whole window, tinted by the gui glass
-        // tint slider like the main menu (fade follows the window's style alpha)
-        const float fa = ImGui::GetStyle().Alpha;
-        glass::draw(draw, ImVec2(wp.x + 1.f, wp.y + 1.f), ImVec2(wp.x + ws.x - 1.f, wp.y + ws.y - 1.f), 8.f, fa);
-        glass::draw_header(draw, wp, ws, title_h, fa);
+        float body_top = body.y;
+        float body_h = body.h;
+        float body_w = body.w;
 
-        ImVec2 title_ts = ImGui::CalcTextSize("server explorer");
-        widgets::text_outlined(draw,
-            ImVec2(wp.x + (ws.x - title_ts.x) * 0.5f, wp.y + (title_h - title_ts.y) * 0.5f),
-            IM_COL32(230, 230, 230, 255), "server explorer");
-
-        ImVec2 xsz = ImGui::CalcTextSize("X");
-        ImVec2 xmin(wp.x + ws.x - xsz.x - 14.f, wp.y);
-        ImGui::SetCursorScreenPos(xmin);
-        ImGui::InvisibleButton("##servers_close", ImVec2(xsz.x + 14.f, title_h));
-        bool xhov = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked())
-            *open = false;
-        widgets::text_outlined(draw,
-            ImVec2(xmin.x + 7.f, wp.y + (title_h - xsz.y) * 0.5f),
-            xhov ? IM_COL32(255, 255, 255, 255) : IM_COL32(160, 160, 160, 255), "X");
-
-        float body_top = title_h + margin;
-        float body_h = ws.y - body_top - margin;
-        float body_w = ws.x - margin * 2.f;
-
-        ImGui::SetCursorPos(ImVec2(margin, body_top));
+        ImGui::SetCursorPos(ImVec2(body.x, body.y));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
         ImGui::BeginChild("##servers_body", ImVec2(body_w, body_h),
             ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
@@ -558,38 +507,32 @@ namespace gui
 
         // ---- левая колонка: фильтры + сессия ----
         ImGui::SetCursorPos(ImVec2(0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_inner);
+        ImGui::PushStyleColor(ImGuiCol_Border, col::outline);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
         ImGui::BeginChild("##servers_filters", ImVec2(filter_w, body_h),
             ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
         ImGui::PopStyleVar();
         {
             ImVec2 fp = ImGui::GetWindowPos();
-            widgets::text_outlined(draw, fp + ImVec2(pad, pad),
-                IM_COL32(230, 230, 230, 255), "filters");
+            ImGui::GetWindowDrawList()->AddText(fp + ImVec2(pad, pad), col::text, "filters");
 
             ImGui::SetCursorPos(ImVec2(pad, pad + 20.f));
             ImGui::TextDisabled("sort");
-            ImGui::SetNextItemWidth(-1.0f);
             const char* sorts[] = { "Players Desc", "Players Asc", "Ping Asc", "Ping Desc" };
-            ImGui::Combo("##server_sort", &g_sort, sorts, IM_ARRAYSIZE(sorts));
+            ui::combo("##server_sort", g_sort, sorts);
 
             ImGui::Spacing();
             ImGui::TextDisabled("auto refresh (sec)");
-            ImGui::SetNextItemWidth(-1.0f);
-            ImGui::SliderFloat("##server_auto", &g_auto_refresh, 0.0f, 60.0f, "%.0f");
+            ui::slider("##server_auto", g_auto_refresh, 0.0f, 60.0f, "%.0f");
 
             ImGui::Spacing();
-            if (action_button("##server_refresh",
-                    g_fetching.load() ? "Refreshing..." : "Refresh",
-                    ImVec2(fp.x + pad, ImGui::GetCursorScreenPos().y),
-                    ImVec2(fp.x + filter_w - pad, ImGui::GetCursorScreenPos().y + 26.f)))
+            if (ui::button(g_fetching.load() ? "Refreshing..." : "Refresh", filter_w - pad * 2.f))
             {
                 refresh();
             }
 
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 32.f);
-            ImGui::Separator();
+            ui::separator();
             ImGui::Spacing();
 
             char tmp[64]{};
@@ -617,7 +560,7 @@ namespace gui
             info_row(ImVec2(fp.x + pad, ry), row_w, "status", g_status.c_str());
 
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 72.f);
-            ImGui::Separator();
+            ui::separator();
             ImGui::Spacing();
             ImGui::TextDisabled("LMB  copy share link");
             ImGui::TextDisabled("RMB  join server");
@@ -632,8 +575,10 @@ namespace gui
         }
         ImGui::EndChild();
 
-        ImGui::PopStyleColor(); // border_inner
+        ImGui::PopStyleColor(); // filters border
         ImGui::EndChild();      // servers_body
+        matcha_tool::body_bg_end();
+        matcha_tool::pop_scope();
         ImGui::End();
     }
 } // namespace gui

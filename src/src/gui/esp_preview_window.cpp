@@ -1,24 +1,22 @@
 #include "pch.h"
 #include "glass.h"
 #include "esp_preview_window.h"
-#include "widgets/text.h"
+#include "matcha_tool.h"
 #include "imgui.h"
 #include "features/visuals/ESPPreview.h"
 
 namespace gui
 {
-    static const ImVec4 border_outer = ImVec4(1.f, 1.f, 1.f, 30.f / 255.f); // matcha hairline (the menu card outline)
-
     void render_esp_preview_window(bool* open, ImVec2 anchor_pos, ImVec2 anchor_size, float anim)
     {
         if (!open || !*open)
             return;
 
-        constexpr float title_h = 26.f;
-        constexpr float margin = 3.f;
+        constexpr float title_h = 30.f;
+        constexpr float margin = 8.f;
         constexpr float gap = 8.f;
 
-        // Ã‘â‚¬ÃÂ°ÃÂ·ÃÂ¼ÃÂµÃ‘â‚¬ ÃÂ´ÃÂµÃ‘â‚¬ÃÂ¶ÃÂ¸ÃÂ¼ Ã‘ÂÃÂ²ÃÂ¾ÃÂ¹, ÃÂº ÃÂ¼ÃÂµÃÂ½Ã‘Å½ ÃÂ¿Ã‘â‚¬ÃÂ¸ÃÂ²Ã‘ÂÃÂ·ÃÂ°ÃÂ½ÃÂ° Ã‘â€šÃÂ¾ÃÂ»Ã‘Å’ÃÂºÃÂ¾ ÃÂ¿ÃÂ¾ÃÂ·ÃÂ¸Ã‘â€ ÃÂ¸Ã‘Â
+        // размер держим свой, к меню привязана только позиция
         constexpr float win_w = 356.f;
         constexpr float win_h = 504.f;
 
@@ -29,18 +27,16 @@ namespace gui
         ImGui::SetNextWindowSize(ImVec2(win_w, win_h), ImGuiCond_Always);
 
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, anim);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);   // border is drawn manually so it gets masked too
-        ImGui::PushStyleColor(ImGuiCol_Border, border_outer);
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.f, 0.f, 0.f, 0.f));  // bg drawn manually so it can be masked
+        matcha_tool::push_scope();
         bool visible = ImGui::Begin("##esp_preview_window", nullptr,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar
             | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar(2);   // border size + padding
+        ImGui::PopStyleColor();
 
         if (!visible)
         {
+            matcha_tool::pop_scope();
             ImGui::End();
             ImGui::PopStyleVar();   // alpha
             return;
@@ -58,41 +54,15 @@ namespace gui
         const ImVec2 clip_max(wp.x + ws.x + 2.f, wp.y + ws.y + 2.f);
         draw->PushClipRect(clip_min, clip_max, false);
 
-        // frosted panel for the window: the glass pass has no ImGui clip list,
-        // so hand it the mask rect directly; the panel fades with the window's
-        // open animation like everything else in it
+        // the glass pass has no ImGui clip list, so hand it the mask rect
+        // directly while the matcha card is drawn
         glass::set_clip(clip_min.x, clip_min.y, clip_max.x, clip_max.y);
-        glass::add_rect(wp.x, wp.y, ws.x, ws.y, 8.f, anim);
+        matcha_tool::rect body = matcha_tool::card("esp preview", open, title_h, margin);
         glass::clear_clip();
 
-        // tinted glass title bar (rounded top corners to match the window)
-        glass::draw_header(draw, wp, ws, title_h, anim);
-
-        ImVec2 title_ts = ImGui::CalcTextSize("esp preview");
-        widgets::text_outlined(draw,
-            ImVec2(wp.x + (ws.x - title_ts.x) * 0.5f, wp.y + (title_h - title_ts.y) * 0.5f),
-            IM_COL32(230, 230, 230, (int)(255 * anim)), "esp preview");
-
-        ImVec2 xsz = ImGui::CalcTextSize("X");
-        ImVec2 xmin(wp.x + ws.x - xsz.x - 14.f, wp.y);
-        ImGui::SetCursorScreenPos(xmin);
-        ImGui::InvisibleButton("##esp_preview_close", ImVec2(xsz.x + 14.f, title_h));
-        bool xhov = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked())
-            *open = false;
-        widgets::text_outlined(draw, ImVec2(xmin.x + 7.f, wp.y + (title_h - xsz.y) * 0.5f),
-            xhov ? IM_COL32(255, 255, 255, (int)(255 * anim))
-                 : IM_COL32(160, 160, 160, (int)(255 * anim)), "X");
-
-        float body_top = title_h + margin;
-        float body_h = ws.y - body_top - margin;
-        float body_w = ws.x - margin * 2.f;
-        if (body_h < 1.f)
-            body_h = 1.f;
-
-        ImGui::SetCursorPos(ImVec2(margin, body_top));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-        ImGui::BeginChild("##esp_preview_body", ImVec2(body_w, body_h),
+        ImGui::SetCursorPos(ImVec2(body.x, body.y));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.f, 0.f, 0.f, 0.f));
+        ImGui::BeginChild("##esp_preview_body", ImVec2(body.w, body.h),
             ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
         // the child has its own draw list, so the mask has to be applied to it
         // as well, otherwise the preview would bleed over the menu
@@ -100,9 +70,10 @@ namespace gui
         Cheat::Visuals::ESPPreview::Render();
         ImGui::GetWindowDrawList()->PopClipRect();
         ImGui::EndChild();
-        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
 
         draw->PopClipRect();
+        matcha_tool::pop_scope();
         ImGui::End();
         ImGui::PopStyleVar();   // alpha
     }

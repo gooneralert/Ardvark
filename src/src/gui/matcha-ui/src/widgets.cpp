@@ -13,7 +13,10 @@ namespace
     // Panel area is laid out in its own scroll region (0,88)..(606,932) rather
     // than the whole window, so a page can be taller than the viewport.
     constexpr float content_top = 0;
-    constexpr float content_bottom = 856;
+    // Mutable so ui::begin_area() can give a tool window its own panel area;
+    // ui::column() restores the menu's value.
+    constexpr float menu_content_bottom = 856;
+    float content_bottom = menu_content_bottom;
 
     struct
     {
@@ -141,6 +144,14 @@ namespace
 void ui::column(int index)
 {
     layout = { columns[index][0], content_top, columns[index][1] };
+    content_bottom = menu_content_bottom;
+}
+
+void ui::begin_area(float x, float y, float width, float height)
+{
+    layout = { x, y, width };
+    content_bottom = y + height;
+    frame_max_bottom = 0.f;
 }
 
 void ui::begin_frame()
@@ -202,7 +213,10 @@ void ui::begin_box(const char* id, float height, float padding)
     ImGui::PushStyleColor(ImGuiCol_Border, col::frame);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { padding, padding + 1 });
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8);
-    ImGui::BeginChild(id, { -FLT_MIN, height }, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding;
+    if (height == 0.0f)
+        flags |= ImGuiChildFlags_AutoResizeY;   // height 0 = grow to fit content
+    ImGui::BeginChild(id, { -FLT_MIN, height }, flags);
 }
 
 void ui::end_box()

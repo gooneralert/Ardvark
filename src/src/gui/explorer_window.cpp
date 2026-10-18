@@ -5,6 +5,7 @@
 #include "icons.h"
 #include "widgets/text.h"
 #include "widgets/input.h"
+#include "matcha_tool.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -28,8 +29,8 @@ namespace
 #include "features/explorer/ExplorerTree.h"
 #include "features/explorer/ExplorerSearch.h"
 
-    static const ImVec4 border_outer = ImVec4(1.f, 1.f, 1.f, 30.f / 255.f); // matcha hairline (the menu card outline)
-    static const ImVec4 border_inner = ImVec4(1.f, 1.f, 1.f, 0.16f); // translucent white hairline
+    static const ImVec4 border_outer = ImColor(col::border);   // matcha card hairline
+    static const ImVec4 border_inner = ImColor(col::outline);  // matcha panel hairline
 
     struct ctx_target
     {
@@ -140,12 +141,12 @@ namespace
         }
 
         if (hovered && !selected)
-            dl->AddRectFilled(row_pos, row_max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.06f)));
+            dl->AddRectFilled(row_pos, row_max, col::white(12));
         if (selected)
-            dl->AddRect(ImVec2(row_pos.x + 2.f, row_pos.y + 2.f), ImVec2(row_max.x - 2.f, row_max.y - 2.f), ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.35f)));
+            dl->AddRectFilled(row_pos, row_max, col::white(20));
 
         if (has_children)
-            ImGui::RenderArrow(dl, ImVec2(arrow_x, row_pos.y + row_h * 0.5f - 4.f), ImGui::GetColorU32(ImVec4(0.65f, 0.65f, 0.65f, 1.f)),
+            ImGui::RenderArrow(dl, ImVec2(arrow_x, row_pos.y + row_h * 0.5f - 4.f), col::text,
                 node.open ? ImGuiDir_Down : ImGuiDir_Right, 0.8f);
 
         float icon_x = row_pos.x + depth * indent + indent + 4.f;
@@ -153,9 +154,9 @@ namespace
 
         float text_x = icon_x + icon_size + 5.f;
         float text_y = row_pos.y + (row_h - ImGui::GetTextLineHeight()) * 0.5f;
-        ImU32 text_col = ImGui::GetColorU32(selected ? ImVec4(1.f, 1.f, 1.f, 1.f) : ImVec4(0.82f, 0.82f, 0.82f, 1.f));
+        ImU32 text_col = selected ? col::accent : col::text;
         const char* label = node.name.empty() ? "?" : node.name.c_str();
-        widgets::text_outlined(dl, ImVec2(text_x, text_y), text_col, label);
+        dl->AddText(ImVec2(text_x, text_y), text_col, label);
 
         if (Cheat::ValueBase::IsClass(node.cls))
         {
@@ -164,7 +165,7 @@ namespace
             {
                 float lx = text_x + ImGui::CalcTextSize(label).x + 6.f;
                 std::string suffix = "= " + val;
-                widgets::text_outlined(dl, ImVec2(lx, text_y), IM_COL32(120, 160, 120, 220), suffix.c_str());
+                dl->AddText(ImVec2(lx, text_y), col::green, suffix.c_str());
             }
         }
 
@@ -179,7 +180,7 @@ namespace
             if ((int)node.children.size() > shown)
             {
                 ImGui::SetCursorPosX(depth * indent + 28.f);
-                ImGui::TextColored(ImVec4(0.55f, 0.55f, 0.55f, 1.f), "... %d more (use search)", (int)node.children.size() - shown);
+                ImGui::TextColored(ImColor(col::dim), "... %d more (use search)", (int)node.children.size() - shown);
             }
         }
     }
@@ -211,18 +212,18 @@ namespace
         }
 
         if (hovered && !selected)
-            dl->AddRectFilled(row_pos, row_max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.06f)));
+            dl->AddRectFilled(row_pos, row_max, col::white(12));
         if (selected)
-            dl->AddRect(ImVec2(row_pos.x + 2.f, row_pos.y + 2.f), ImVec2(row_max.x - 2.f, row_max.y - 2.f), ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.35f)));
+            dl->AddRectFilled(row_pos, row_max, col::white(20));
 
         float icon_x = row_pos.x + 8.f;
         gui::draw_icon(dl, r.cls, ImVec2(icon_x, row_pos.y + (row_h - icon_size) * 0.5f), icon_size);
 
         float text_x = icon_x + icon_size + 5.f;
         float text_y = row_pos.y + (row_h - ImGui::GetTextLineHeight()) * 0.5f;
-        ImU32 text_col = ImGui::GetColorU32(selected ? ImVec4(1.f, 1.f, 1.f, 1.f) : ImVec4(0.82f, 0.82f, 0.82f, 1.f));
+        ImU32 text_col = selected ? col::accent : col::text;
         const char* label = r.name.empty() ? "?" : r.name.c_str();
-        widgets::text_outlined(dl, ImVec2(text_x, text_y), text_col, label);
+        dl->AddText(ImVec2(text_x, text_y), text_col, label);
 
         if (Cheat::ValueBase::IsClass(r.cls))
         {
@@ -231,7 +232,7 @@ namespace
             {
                 float lx = text_x + ImGui::CalcTextSize(label).x + 6.f;
                 std::string suffix = "= " + val;
-                widgets::text_outlined(dl, ImVec2(lx, text_y), IM_COL32(120, 160, 120, 220), suffix.c_str());
+                dl->AddText(ImVec2(lx, text_y), col::green, suffix.c_str());
             }
         }
 
@@ -252,68 +253,40 @@ namespace
 
         EnsureRoot();
 
-        constexpr float title_h = 26.f;
-        constexpr float margin = 3.f;
+        constexpr float title_h = 30.f;
+        constexpr float margin = 8.f;
 
         ImVec2 center = ImGui::GetMainViewport()->GetCenter();
         ImGui::SetNextWindowPos(ImVec2(center.x + 80.f, center.y - 40.f), ImGuiCond_Once, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(300.f, 460.f), ImGuiCond_Once);
+        ImGui::SetNextWindowSize(ImVec2(320.f, 480.f), ImGuiCond_Once);
         ImGui::SetNextWindowSizeConstraints(ImVec2(220.f, 260.f), ImVec2(FLT_MAX, FLT_MAX));
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_outer);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(30.f / 255.f, 30.f / 255.f, 39.f / 255.f, 176.f / 255.f));  // matcha card fill over the DWM blur
+        matcha_tool::push_scope();
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.f, 0.f, 0.f, 0.f));
         bool visible = ImGui::Begin("##explorer_window", nullptr,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | 0);
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-        if (visible)
-        {
-            const ImVec2 gp = ImGui::GetWindowPos();
-            const ImVec2 gs = ImGui::GetWindowSize();
-            glass::add_rect(gp.x, gp.y, gs.x, gs.y, 8.f, ImGui::GetStyle().Alpha);   // frosted panel for this window
-        }
+        ImGui::PopStyleColor();
 
         if (!visible)
         {
+            matcha_tool::pop_scope();
             ImGui::End();
             return;
         }
 
         ImVec2 wp = ImGui::GetWindowPos();
         ImVec2 ws = ImGui::GetWindowSize();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-
-        // frosted-glass backdrop for the whole window, tinted by the gui glass
-        // tint slider like the main menu (fade follows the window's style alpha)
-        const float fa = ImGui::GetStyle().Alpha;
-        glass::draw(draw, ImVec2(wp.x + 1.f, wp.y + 1.f), ImVec2(wp.x + ws.x - 1.f, wp.y + ws.y - 1.f), 8.f, fa);
-        glass::draw_header(draw, wp, ws, title_h, fa);
-
-        ImVec2 title_ts = ImGui::CalcTextSize("explorer");
-        widgets::text_outlined(draw, ImVec2(wp.x + (ws.x - title_ts.x) * 0.5f, wp.y + (title_h - title_ts.y) * 0.5f),
-            IM_COL32(230, 230, 230, 255), "explorer");
-
-        ImVec2 xsz = ImGui::CalcTextSize("X");
-        ImVec2 xmin(wp.x + ws.x - xsz.x - 14.f, wp.y);
-        ImGui::SetCursorScreenPos(xmin);
-        ImGui::InvisibleButton("##explorer_close", ImVec2(xsz.x + 14.f, title_h));
-        bool xhov = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked())
-        {
-            *open = false;
+        matcha_tool::rect body = matcha_tool::card("explorer", open, title_h, margin);
+        if (!*open)
             properties_open = false;
-        }
-        widgets::text_outlined(draw, ImVec2(xmin.x + 7.f, wp.y + (title_h - xsz.y) * 0.5f),
-            xhov ? IM_COL32(255, 255, 255, 255) : IM_COL32(160, 160, 160, 255), "X");
 
-        float body_top = title_h + margin;
-        float body_h = ws.y - body_top - margin;
-        float body_w = ws.x - margin * 2.f;
+        float body_top = body.y;
+        float body_h = body.h;
+        float body_w = body.w;
 
-        ImGui::SetCursorPos(ImVec2(margin, body_top));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_inner);
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.06f, 0.06f, 0.07f, 0.55f));  // translucent - lets the glass show
+        ImGui::SetCursorPos(ImVec2(body.x, body.y));
+        ImGui::PushStyleColor(ImGuiCol_Border, col::outline);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.f, 0.f, 0.f, 0.f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
         ImGui::BeginChild("##explorer_body", ImVec2(body_w, body_h), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
         ImGui::PopStyleVar();
@@ -322,9 +295,7 @@ namespace
         constexpr float header_h = 22.f;
 
         ImGui::SetCursorPos(ImVec2(search_pad, search_pad));
-        ImGui::PushItemWidth(body_w - search_pad * 2.f);
-        bool changed = widgets::input_text("##explorer_search", search_buf, sizeof(search_buf));
-        ImGui::PopItemWidth();
+        bool changed = ui::input("##explorer_search", search_buf, sizeof(search_buf), "search...");
 
         if (ImGui::IsItemDeactivatedAfterEdit() && search_buf[0])
             StartSearch(search_buf);
@@ -346,8 +317,8 @@ namespace
             ImVec2 psz = ImGui::GetWindowSize();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             ImVec2 hts = ImGui::CalcTextSize("datamodel");
-            widgets::text_outlined(dl, ImVec2(pp.x + (psz.x - hts.x) * 0.5f, pp.y + (header_h - hts.y) * 0.5f), IM_COL32(210, 210, 210, 255), "datamodel");
-            dl->AddLine(ImVec2(pp.x + 1.f, pp.y + header_h), ImVec2(pp.x + psz.x - 1.f, pp.y + header_h), IM_COL32(255, 255, 255, 40));
+            dl->AddText(ImVec2(pp.x + 8.f, pp.y + (header_h - hts.y) * 0.5f), col::text, "datamodel");
+            dl->AddLine(ImVec2(pp.x + 1.f, pp.y + header_h), ImVec2(pp.x + psz.x - 1.f, pp.y + header_h), col::divider);
 
             ImGui::SetCursorPos(ImVec2(0.f, header_h));
             ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.f, 0.f, 0.f, 0.f));
@@ -359,9 +330,9 @@ namespace
             {
                 std::lock_guard<std::mutex> lk(g_search_mtx);
                 if (g_searching.load())
-                    ImGui::TextColored(ImVec4(0.55f, 0.55f, 0.55f, 1.f), "searching...");
+                    ImGui::TextColored(ImColor(col::dim), "searching...");
                 if (g_search_results.empty() && !g_searching.load())
-                    ImGui::TextColored(ImVec4(0.55f, 0.55f, 0.55f, 1.f), "no matches");
+                    ImGui::TextColored(ImColor(col::dim), "no matches");
 
                 ImGuiListClipper clipper;
                 clipper.Begin((int)g_search_results.size(), 22.f);
@@ -380,12 +351,12 @@ namespace
             }
             else
             {
-                ImGui::TextColored(ImVec4(0.55f, 0.55f, 0.55f, 1.f), "not attached / no datamodel");
+                ImGui::TextColored(ImColor(col::dim), "not attached / no datamodel");
             }
 
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-            ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.08f, 0.08f, 0.08f, 1.f));
-            ImGui::PushStyleColor(ImGuiCol_Border, border_outer);
+            ImGui::PushStyleColor(ImGuiCol_PopupBg, col::popup);
+            ImGui::PushStyleColor(ImGuiCol_Border, col::outline);
             ImGui::SetNextWindowPos(ctx_pos, ImGuiCond_Appearing);
             if (ImGui::BeginPopup("##ex_ctx_menu"))
             {
@@ -400,10 +371,10 @@ namespace
                     float header_top = 8.f;
                     float name_h = ImGui::GetTextLineHeight();
                     const char* nm = ctx.name.empty() ? "?" : ctx.name.c_str();
-                    widgets::text_outlined(pdl, ImVec2(pwp.x + pad_x, pwp.y + header_top), IM_COL32(235, 235, 235, 255), nm);
-                    widgets::text_outlined(pdl, ImVec2(pwp.x + pad_x, pwp.y + header_top + name_h + 2.f), IM_COL32(130, 130, 130, 255), ctx.cls.c_str());
+                    pdl->AddText(ImVec2(pwp.x + pad_x, pwp.y + header_top), col::bright, nm);
+                    pdl->AddText(ImVec2(pwp.x + pad_x, pwp.y + header_top + name_h + 2.f), col::text, ctx.cls.c_str());
                     float ctx_header_h = header_top + name_h * 2.f + 2.f + 8.f;
-                    pdl->AddLine(ImVec2(pwp.x, pwp.y + ctx_header_h), ImVec2(pwp.x + w, pwp.y + ctx_header_h), ImGui::GetColorU32(border_inner));
+                    pdl->AddLine(ImVec2(pwp.x, pwp.y + ctx_header_h), ImVec2(pwp.x + w, pwp.y + ctx_header_h), col::divider);
 
                     ImGui::SetCursorPos(ImVec2(0.f, ctx_header_h));
 
@@ -415,8 +386,8 @@ namespace
                         bool hov = ImGui::IsItemHovered();
                         ImGui::PopID();
                         if (hov)
-                            pdl->AddRectFilled(rp, rmax, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.08f)));
-                        widgets::text_outlined(pdl, ImVec2(rp.x + pad_x, rp.y + (row_h - ImGui::GetTextLineHeight()) * 0.5f), IM_COL32(220, 220, 220, 255), label);
+                            pdl->AddRectFilled(rp, rmax, col::white(20));
+                        pdl->AddText(ImVec2(rp.x + pad_x, rp.y + (row_h - ImGui::GetTextLineHeight()) * 0.5f), col::text, label);
                         return row_clicked;
                     };
 
@@ -462,6 +433,7 @@ namespace
 
         ImGui::EndChild();
         ImGui::PopStyleColor(2);
+        matcha_tool::pop_scope();
         ImGui::End();
 
         if (properties_open)

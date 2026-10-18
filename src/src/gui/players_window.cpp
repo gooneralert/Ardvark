@@ -1,7 +1,6 @@
 #include "pch.h"
-#include "glass.h"
 #include "players_window.h"
-#include "widgets/text.h"
+#include "matcha_tool.h"
 #include "imgui.h"
 #include "core/player/PlayerHandler.h"
 #include "core/globals/Globals.h"
@@ -20,9 +19,6 @@
 
 namespace gui
 {
-    static const ImVec4 border_outer = ImVec4(1.f, 1.f, 1.f, 30.f / 255.f); // matcha hairline (the menu card outline)
-    static const ImVec4 border_inner = ImVec4(1.f, 1.f, 1.f, 0.16f); // translucent white hairline
-
     static std::uint64_t g_sel = 0;
     static std::int64_t g_sel_uid = 0;
     static char g_sel_user[64]{};
@@ -49,40 +45,6 @@ namespace gui
         std::snprintf(g_sel_disp, sizeof(g_sel_disp), "%s", r.disp.c_str());
     }
 
-    static bool action_button(const char* id, const char* label, ImVec2 min, ImVec2 max)
-    {
-        ImGui::PushID(id);
-        ImGui::SetCursorScreenPos(min);
-        ImGui::InvisibleButton("##act", ImVec2(max.x - min.x, max.y - min.y));
-        bool hovered = ImGui::IsItemHovered();
-        bool held = ImGui::IsItemActive();
-        bool clicked = ImGui::IsItemClicked();
-
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        constexpr float rnd = 6.f;   // matches the main menu glass buttons
-        draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.07f)), rnd);
-        if (held)
-            draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.16f)), rnd);
-        else if (hovered)
-            draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.12f)), rnd);
-        draw->AddRect(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.14f)), rnd);
-
-        ImVec2 ts = ImGui::CalcTextSize(label);
-        widgets::text_outlined(draw, ImVec2(min.x + (max.x - min.x - ts.x) * 0.5f, min.y + (max.y - min.y - ts.y) * 0.5f),
-            ImGui::GetColorU32(ImVec4(0.9f, 0.9f, 0.9f, 1.f)), label);
-
-        ImGui::PopID();
-        return clicked;
-    }
-
-    static void profile_row(ImVec2 pos, float width, const char* label, const char* value)
-    {
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        widgets::text_outlined(dl, pos, IM_COL32(140, 140, 140, 255), label);
-        ImVec2 vs = ImGui::CalcTextSize(value);
-        widgets::text_outlined(dl, ImVec2(pos.x + width - vs.x, pos.y), IM_COL32(230, 230, 230, 255), value);
-    }
-
     static const char* status_for(const Cheat::PlayerCache& c)
     {
         if (c.is_corpse)
@@ -102,12 +64,12 @@ namespace gui
     static ImU32 status_col(const char* st)
     {
         if (std::strcmp(st, "friend") == 0 || std::strcmp(st, "teammate") == 0)
-            return IM_COL32(90, 200, 120, 255);
+            return col::green;
         if (std::strcmp(st, "frag") == 0)
-            return IM_COL32(220, 80, 80, 255);
+            return col::red;
         if (std::strcmp(st, "dead") == 0)
-            return IM_COL32(140, 140, 150, 255);
-        return IM_COL32(180, 185, 195, 255);
+            return col::dim;
+        return col::bright;
     }
 
     static void do_teleport(const Cheat::PlayerCache& c)
@@ -184,74 +146,32 @@ namespace gui
         if (!open || !*open)
             return;
 
-        constexpr float title_h = 26.f;
-        constexpr float margin = 3.f;
-        constexpr float gap = 6.f;
+        constexpr float title_h = 30.f;
+        constexpr float margin = 8.f;
+        constexpr float gap = 8.f;
 
         ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-        static float fit_h = 380.f;
 
+        matcha_tool::push_scope();
         ImGui::SetNextWindowPos(ImVec2(center.x - 30.f, center.y + 30.f), ImGuiCond_Once, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(620.f, fit_h), ImGuiCond_Always);
-
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_outer);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(30.f / 255.f, 30.f / 255.f, 39.f / 255.f, 176.f / 255.f));  // matcha card fill over the DWM blur
+        ImGui::SetNextWindowSize(ImVec2(660.f, 440.f), ImGuiCond_Always);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.f, 0.f, 0.f, 0.f));
         bool visible = ImGui::Begin("##players_window", nullptr,
-            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | 0 | ImGuiWindowFlags_NoResize);
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-        if (visible)
-        {
-            const ImVec2 gp = ImGui::GetWindowPos();
-            const ImVec2 gs = ImGui::GetWindowSize();
-            glass::add_rect(gp.x, gp.y, gs.x, gs.y, 8.f, ImGui::GetStyle().Alpha);   // frosted panel for this window
-        }
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoResize);
+        ImGui::PopStyleColor();
 
         if (!visible)
         {
+            matcha_tool::pop_scope();
             ImGui::End();
             return;
         }
 
-        ImVec2 wp = ImGui::GetWindowPos();
-        ImVec2 ws = ImGui::GetWindowSize();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
+        matcha_tool::rect body = matcha_tool::card("players", open, title_h, margin);
+        matcha_tool::body_bg_begin();
 
-        // frosted-glass backdrop for the whole window, tinted by the gui glass
-        // tint slider like the main menu (fade follows the window's style alpha)
-        const float fa = ImGui::GetStyle().Alpha;
-        glass::draw(draw, ImVec2(wp.x + 1.f, wp.y + 1.f), ImVec2(wp.x + ws.x - 1.f, wp.y + ws.y - 1.f), 8.f, fa);
-        glass::draw_header(draw, wp, ws, title_h, fa);
-
-        ImVec2 title_ts = ImGui::CalcTextSize("players");
-        widgets::text_outlined(draw, ImVec2(wp.x + (ws.x - title_ts.x) * 0.5f, wp.y + (title_h - title_ts.y) * 0.5f),
-            IM_COL32(230, 230, 230, 255), "players");
-
-        ImVec2 xsz = ImGui::CalcTextSize("X");
-        ImVec2 xmin(wp.x + ws.x - xsz.x - 14.f, wp.y);
-        ImGui::SetCursorScreenPos(xmin);
-        ImGui::InvisibleButton("##players_close", ImVec2(xsz.x + 14.f, title_h));
-        bool xhov = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked())
-            *open = false;
-        widgets::text_outlined(draw, ImVec2(xmin.x + 7.f, wp.y + (title_h - xsz.y) * 0.5f),
-            xhov ? IM_COL32(255, 255, 255, 255) : IM_COL32(160, 160, 160, 255), "X");
-
-        float body_top = title_h + margin;
-        float body_h = ws.y - body_top - margin;
-        float body_w = ws.x - margin * 2.f;
-
-        ImGui::SetCursorPos(ImVec2(margin, body_top));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-        ImGui::BeginChild("##players_body", ImVec2(body_w, body_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
-        ImGui::PopStyleVar();
-
-        float list_w = body_w * 0.28f;
-        if (list_w < 140.f) list_w = 140.f;
-        float profile_w = body_w - list_w - gap;
-
-        constexpr float header_h = 22.f;
+        const float list_w = std::max(150.f, body.w * 0.30f);
+        const float profile_w = body.w - list_w - gap;
 
         std::vector<row_t> rows;
         rows.reserve(Cheat::PlayerHandler::GetPlayerCount());
@@ -300,84 +220,46 @@ namespace gui
             have = (cur.address == g_sel);
         }
 
-        ImGui::SetCursorPos(ImVec2(0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_inner);
-        ImGui::BeginChild("##players_list", ImVec2(list_w, body_h), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
+        // --- left: the player list (matcha panel + list widget) ---------------
+        ui::begin_area(body.x, body.y, list_w, body.h);
+        ui::begin_panel("players", body.h);
         {
-            ImVec2 lp = ImGui::GetWindowPos();
-            ImVec2 lsz = ImGui::GetWindowSize();
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            ImVec2 hts = ImGui::CalcTextSize("players");
-            widgets::text_outlined(dl, ImVec2(lp.x + (lsz.x - hts.x) * 0.5f, lp.y + (header_h - hts.y) * 0.5f), IM_COL32(210, 210, 210, 255), "players");
-            dl->AddLine(ImVec2(lp.x, lp.y + header_h), ImVec2(lp.x + lsz.x, lp.y + header_h), ImGui::GetColorU32(border_inner));
-
-            ImGui::SetCursorPos(ImVec2(0.f, header_h));
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.f, 0.f, 0.f, 0.f));
-            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
-            ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.f, 0.f, 0.f, 0.f));
-            ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.f);
-            ImGui::BeginChild("##players_scroll", ImVec2(lsz.x, lsz.y - header_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
-
-            constexpr float item_h = 26.f;
-            constexpr float text_pad_x = 10.f;
-
-            if (rows.empty())
+            std::vector<const char*> names;
+            names.reserve(rows.size());
+            int sel = -1;
+            for (int i = 0; i < (int)rows.size(); ++i)
             {
-                ImVec2 p = ImGui::GetCursorScreenPos();
-                widgets::text_outlined(dl, ImVec2(p.x + text_pad_x, p.y + 8.f), IM_COL32(110, 110, 110, 255), "no players");
+                names.push_back(rows[i].disp.c_str());
+                if (rows[i].addr == g_sel)
+                    sel = i;
+            }
+
+            if (names.empty())
+            {
+                ui::row("no players", col::dim);
             }
             else
             {
-                for (int i = 0; i < (int)rows.size(); ++i)
-                {
-                    const row_t& r = rows[i];
-                    bool active = (r.addr == g_sel);
-                    ImGui::PushID(i);
-                    ImVec2 item_pos = ImGui::GetCursorScreenPos();
-                    float item_w = ImGui::GetContentRegionAvail().x;
-                    ImVec2 item_max(item_pos.x + item_w, item_pos.y + item_h);
-
-                    if (ImGui::Selectable("", active, 0, ImVec2(item_w, item_h)))
-                        set_sel(r);
-
-                    bool hovered = ImGui::IsItemHovered();
-                    if (hovered && !active)
-                        dl->AddRectFilled(item_pos, item_max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.06f)));
-                    if (active)
-                        dl->AddRect(ImVec2(item_pos.x + 2.f, item_pos.y + 2.f), ImVec2(item_max.x - 2.f, item_max.y - 2.f), ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.35f)));
-
-                    ImVec2 ts = ImGui::CalcTextSize(r.disp.c_str());
-                    ImU32 text_col = ImGui::GetColorU32(active ? ImVec4(1.f, 1.f, 1.f, 1.f) : ImVec4(0.65f, 0.65f, 0.65f, 1.f));
-                    widgets::text_outlined(dl, ImVec2(item_pos.x + text_pad_x, item_pos.y + (item_h - ts.y) * 0.5f), text_col, r.disp.c_str());
-
-                    ImGui::PopID();
-                }
+                int chosen = sel;
+                if (ui::list("##pl_list", names, chosen, ImGui::GetContentRegionAvail().y) && chosen >= 0)
+                    set_sel(rows[chosen]);
             }
-
-            ImGui::EndChild();
-            ImGui::PopStyleVar();
-            ImGui::PopStyleColor(3);
         }
-        ImGui::EndChild();
-        ImGui::PopStyleColor();
+        ui::end_panel();
 
-        ImGui::SetCursorPos(ImVec2(list_w + gap, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_inner);
-        ImGui::BeginChild("##players_profile", ImVec2(profile_w, body_h), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
+        // --- right: the profile (matcha panel, custom head + rows + buttons) --
+        ui::begin_area(body.x + list_w + gap, body.y, profile_w, body.h);
+        ui::begin_panel("profile", body.h);
         {
-            ImVec2 pp = ImGui::GetWindowPos();
-            ImVec2 psz = ImGui::GetWindowSize();
             ImDrawList* dl = ImGui::GetWindowDrawList();
+            const float avail_x = ImGui::GetContentRegionAvail().x;
+            const ImVec2 head = ImGui::GetCursorScreenPos();
+            const float avatar = std::min(96.f, avail_x * 0.40f);
+            const ImVec2 av_min = head;
+            const ImVec2 av_max(head.x + avatar, head.y + avatar);
 
-            ImVec2 hts = ImGui::CalcTextSize("profile");
-            widgets::text_outlined(dl, ImVec2(pp.x + (psz.x - hts.x) * 0.5f, pp.y + (header_h - hts.y) * 0.5f), IM_COL32(210, 210, 210, 255), "profile");
-            dl->AddLine(ImVec2(pp.x, pp.y + header_h), ImVec2(pp.x + psz.x, pp.y + header_h), ImGui::GetColorU32(border_inner));
-
-            constexpr float pad = 12.f;
-            constexpr float btn_h = 26.f;
-            constexpr float btn_gap = 6.f;
-            float btn_block_h = btn_h * 2.f + btn_gap;
-            float row_w = psz.x - pad * 2.f;
+            dl->AddRectFilled(av_min, av_max, col::white(10), 8.f);
+            dl->AddRect(av_min, av_max, col::outline, 8.f);
 
             if (have)
             {
@@ -396,42 +278,25 @@ namespace gui
                 }
             }
 
-            float avatar_size = std::min(160.f, psz.x * 0.42f);
-            ImVec2 av_min(pp.x + pad, pp.y + header_h + pad);
-            ImVec2 av_max(av_min.x + avatar_size, av_min.y + avatar_size);
-            // glass-tinted avatar plate (rounded, lets the glass show through)
-            dl->AddRectFilled(av_min, av_max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.05f)), 8.f);
-            dl->AddRect(av_min, av_max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.14f)), 8.f);
-
             ID3D11ShaderResourceView* srv = Cheat::Features::PlayerAvatars::Get(g_sel_uid);
             if (srv)
             {
-                dl->AddImageRounded(
-                    ImTextureID((uintptr_t)srv),
-                    av_min, av_max,
-                    ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
-                    IM_COL32(255, 255, 255, 255),
-                    8.f);
+                dl->AddImageRounded(ImTextureID((uintptr_t)srv), av_min, av_max,
+                                    ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32(255, 255, 255, 255), 8.f);
             }
             else
             {
-                const char* t = g_sel_disp[0] ? g_sel_disp : "no avatar";
-                ImVec2 na = ImGui::CalcTextSize(t);
-                widgets::text_outlined(dl,
-                    ImVec2(av_min.x + (avatar_size - na.x) * 0.5f, av_min.y + (avatar_size - na.y) * 0.5f),
-                    IM_COL32(70, 70, 70, 255), t);
+                const char* t = g_sel_disp[0] ? g_sel_disp : "?";
+                ImVec2 ts = ImGui::CalcTextSize(t);
+                dl->AddText(ImVec2(av_min.x + (avatar - ts.x) * 0.5f, av_min.y + (avatar - ts.y) * 0.5f), col::dim, t);
             }
 
-            float info_x = av_max.x + pad;
-            float info_w = psz.x - pad - (info_x - pp.x);
-            if (info_w < 80.f) info_w = 80.f;
+            const float info_x = av_max.x + 12.f;
+            float info_w = head.x + avail_x - info_x;
+            if (info_w < 60.f)
+                info_w = 60.f;
 
-            float line_h = ImGui::GetTextLineHeight();
-            constexpr float bar_h = 14.f;
-            constexpr float info_gap = 5.f;
-
-            float hp = 0.f;
-            float max_hp = 100.f;
+            float hp = 0.f, max_hp = 100.f;
             if (have && cur.humanoid && g_Memory.IsValid(cur.humanoid->address))
             {
                 Cheat::Humanoid hum(cur.humanoid->address);
@@ -440,11 +305,6 @@ namespace gui
                 if (max_hp < 1.f)
                     max_hp = 100.f;
             }
-
-            char hp_text[32];
-            std::snprintf(hp_text, sizeof(hp_text), "%.0f / %.0f", hp, max_hp);
-            ImVec2 hp_size = ImGui::CalcTextSize(hp_text);
-            float value_overlap = hp_size.y * 0.55f;
 
             const char* disp = g_sel_disp[0] ? g_sel_disp : "-";
             char user_buf[72]{};
@@ -455,43 +315,23 @@ namespace gui
 
             const char* st = have ? status_for(cur) : "-";
 
-            float y = av_min.y;
-            widgets::text_outlined(dl, ImVec2(info_x, y), IM_COL32(240, 240, 240, 255), disp);
-            y += ImGui::CalcTextSize(disp).y + 3.f;
-            widgets::text_outlined(dl, ImVec2(info_x, y), IM_COL32(130, 130, 130, 255), user_buf);
-            y += line_h + 6.f;
+            dl->AddText(ImVec2(info_x, head.y), col::bright, disp);
+            dl->AddText(ImVec2(info_x, head.y + ImGui::GetTextLineHeight() + 3.f), col::text, user_buf);
 
-            ImVec2 bar_min(info_x, y);
-            ImVec2 bar_max(info_x + info_w, y + bar_h);
-            dl->AddRectFilled(bar_min, bar_max, IM_COL32(255, 255, 255, 28));
-            float hp_frac = max_hp > 0.f ? std::clamp(hp / max_hp, 0.f, 1.f) : 0.f;
-            float fill_x = bar_min.x + info_w * hp_frac;
-            if (hp_frac > 0.f)
-                dl->AddRectFilled(bar_min, ImVec2(fill_x, bar_max.y), IM_COL32(217, 217, 217, 255));
-            dl->AddRect(bar_min, bar_max, IM_COL32(255, 255, 255, 70));
+            const float bar_y = head.y + ImGui::GetTextLineHeight() * 2.f + 14.f;
+            const ImVec2 bar_min(info_x, bar_y);
+            const ImVec2 bar_max(info_x + info_w, bar_y + 14.f);
+            dl->AddRectFilled(bar_min, bar_max, col::white(28), 3.f);
+            const float frac = max_hp > 0.f ? std::clamp(hp / max_hp, 0.f, 1.f) : 0.f;
+            if (frac > 0.f)
+                dl->AddRectFilled(bar_min, ImVec2(bar_min.x + info_w * frac, bar_max.y), col::fill, 3.f);
+            dl->AddRect(bar_min, bar_max, col::white(40), 3.f);
+            char hp_text[32];
+            std::snprintf(hp_text, sizeof(hp_text), "%.0f / %.0f", hp, max_hp);
+            dl->AddText(ImVec2(bar_min.x + 4.f, bar_y - 1.f), col::bright, hp_text);
 
-            float value_x = fill_x - hp_size.x * 0.5f;
-            if (value_x < bar_min.x) value_x = bar_min.x;
-            if (value_x + hp_size.x > bar_max.x) value_x = bar_max.x - hp_size.x;
-            widgets::text_outlined(dl, ImVec2(value_x, bar_max.y - value_overlap), IM_COL32(255, 255, 255, 255), hp_text);
-
-            y = bar_max.y + (hp_size.y - value_overlap) + 8.f;
-            float side_row = line_h + info_gap;
-            widgets::text_outlined(dl, ImVec2(info_x, y), IM_COL32(140, 140, 140, 255), "status");
-            ImVec2 ss = ImGui::CalcTextSize(st);
-            widgets::text_outlined(dl, ImVec2(info_x + info_w - ss.x, y), status_col(st), st);
-            y += side_row;
-
-            if (g_target == g_sel && g_sel)
-            {
-                widgets::text_outlined(dl, ImVec2(info_x, y), IM_COL32(255, 90, 90, 255), "targeted");
-                y += side_row;
-            }
-            if (g_spectate == g_sel && g_sel)
-            {
-                widgets::text_outlined(dl, ImVec2(info_x, y), IM_COL32(115, 190, 255, 255), "spectating");
-                y += side_row;
-            }
+            const float head_h = std::max(avatar, ImGui::GetTextLineHeight() * 3.f + 26.f);
+            ImGui::Dummy(ImVec2(0.f, head_h));
 
             char uid_buf[32]{};
             std::snprintf(uid_buf, sizeof(uid_buf), "%lld", (long long)g_sel_uid);
@@ -541,60 +381,44 @@ namespace gui
 
             const char* rig = have ? (cur.isR6 ? "r6" : "r15") : "-";
 
-            float row_y = av_max.y + pad;
-            float row_h = line_h + 6.f;
-            float col_w = (row_w - 12.f) * 0.5f;
+            matcha_tool::row("status", st, status_col(st));
+            matcha_tool::row("team", team_buf);
+            matcha_tool::row("userid", uid_buf);
+            matcha_tool::row("rig", rig);
+            matcha_tool::row("distance", dist_buf);
+            matcha_tool::row("tool", tool);
+            matcha_tool::row("age", age_buf);
+            matcha_tool::row("user", g_sel_user[0] ? g_sel_user : "-");
 
-            profile_row(ImVec2(pp.x + pad, row_y + row_h * 0.f), col_w, "status", st);
-            profile_row(ImVec2(pp.x + pad + col_w + 12.f, row_y + row_h * 0.f), col_w, "team", team_buf);
-            profile_row(ImVec2(pp.x + pad, row_y + row_h * 1.f), col_w, "userid", uid_buf);
-            profile_row(ImVec2(pp.x + pad + col_w + 12.f, row_y + row_h * 1.f), col_w, "rig", rig);
-            profile_row(ImVec2(pp.x + pad, row_y + row_h * 2.f), col_w, "distance", dist_buf);
-            profile_row(ImVec2(pp.x + pad + col_w + 12.f, row_y + row_h * 2.f), col_w, "tool", tool);
-            profile_row(ImVec2(pp.x + pad, row_y + row_h * 3.f), col_w, "age", age_buf);
-            profile_row(ImVec2(pp.x + pad + col_w + 12.f, row_y + row_h * 3.f), col_w, "user", g_sel_user[0] ? g_sel_user : "-");
+            ui::spacing(6.f);
 
-            float btn_area_top = row_y + row_h * 4.f + 6.f;
-            float btn_w = (row_w - btn_gap) * 0.5f;
+            const bool is_friend = g_sel && g_friends.count(g_sel);
+            const bool is_tgt = g_sel && g_target == g_sel;
+            const bool is_spec = g_sel && g_spectate == g_sel;
 
-            bool is_friend = g_sel && g_friends.count(g_sel);
-            bool is_tgt = g_sel && g_target == g_sel;
-            bool is_spec = g_sel && g_spectate == g_sel;
-
-            ImVec2 f0(pp.x + pad, btn_area_top);
-            ImVec2 f1(f0.x + btn_w, f0.y + btn_h);
-            if (action_button("##pl_friend", is_friend ? "unfriend" : "friend", f0, f1) && g_sel)
+            const int r0 = ui::buttons({ is_friend ? "unfriend" : "friend", is_tgt ? "untarget" : "target" });
+            if (r0 == 0 && g_sel)
             {
                 if (is_friend)
                     g_friends.erase(g_sel);
                 else
                     g_friends.insert(g_sel);
             }
-
-            ImVec2 t0(pp.x + pad + btn_w + btn_gap, btn_area_top);
-            ImVec2 t1(t0.x + btn_w, t0.y + btn_h);
-            if (action_button("##pl_tgt", is_tgt ? "untarget" : "target", t0, t1) && g_sel)
+            else if (r0 == 1 && g_sel)
+            {
                 g_target = is_tgt ? 0 : g_sel;
+            }
 
-            ImVec2 s0(pp.x + pad, btn_area_top + btn_h + btn_gap);
-            ImVec2 s1(s0.x + btn_w, s0.y + btn_h);
-            if (action_button("##pl_spec", is_spec ? "unspectate" : "spectate", s0, s1) && have)
+            const int r1 = ui::buttons({ is_spec ? "unspectate" : "spectate", "teleport" });
+            if (r1 == 0 && have)
                 do_spectate(cur, !is_spec);
-
-            ImVec2 p0(pp.x + pad + btn_w + btn_gap, btn_area_top + btn_h + btn_gap);
-            ImVec2 p1(p0.x + btn_w, p0.y + btn_h);
-            if (action_button("##pl_tp", "teleport", p0, p1) && have)
+            else if (r1 == 1 && have)
                 do_teleport(cur);
-
-            float content_bottom = btn_area_top + btn_block_h + pad;
-            fit_h = content_bottom - wp.y + margin;
-            if (fit_h < 280.f) fit_h = 280.f;
         }
-        ImGui::EndChild();
-        ImGui::PopStyleColor();
+        ui::end_panel();
 
-        ImGui::EndChild();
-
+        matcha_tool::body_bg_end();
+        matcha_tool::pop_scope();
         ImGui::End();
     }
 }

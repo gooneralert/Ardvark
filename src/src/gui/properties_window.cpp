@@ -5,6 +5,7 @@
 #include "widgets/text.h"
 #include "widgets/input.h"
 #include "widgets/checkbox.h"
+#include "matcha_tool.h"
 #include "imgui.h"
 
 #include "core/roblox/classes/Classes.h"
@@ -24,8 +25,8 @@
 
 namespace gui
 {
-    static const ImVec4 border_outer = ImVec4(1.f, 1.f, 1.f, 30.f / 255.f); // matcha hairline (the menu card outline)
-    static const ImVec4 border_inner = ImVec4(1.f, 1.f, 1.f, 0.16f); // translucent white hairline
+    static const ImVec4 border_outer = ImColor(col::border);   // matcha card hairline
+    static const ImVec4 border_inner = ImColor(col::outline);  // matcha panel hairline
 
     static bool is_script_class(const std::string& cls)
     {
@@ -50,17 +51,17 @@ namespace gui
         bool clicked = ImGui::IsItemClicked();
 
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        constexpr float rnd = 6.f;   // matches the main menu glass buttons
-        draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.07f)), rnd);
+        constexpr float rnd = 4.f;   // matcha's button rounding
+        draw->AddRectFilled(min, max, col::button, rnd);
         if (held)
-            draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.16f)), rnd);
+            draw->AddRectFilled(min, max, col::control, rnd);
         else if (hovered)
-            draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.12f)), rnd);
-        draw->AddRect(min, max, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.14f)), rnd);
+            draw->AddRectFilled(min, max, col::hovered, rnd);
+        draw->AddRect(min, max, col::white(10), rnd);
 
         ImVec2 ts = ImGui::CalcTextSize(label);
-        widgets::text_outlined(draw, ImVec2(min.x + (max.x - min.x - ts.x) * 0.5f, min.y + (max.y - min.y - ts.y) * 0.5f),
-            ImGui::GetColorU32(ImVec4(0.9f, 0.9f, 0.9f, 1.f)), label);
+        draw->AddText(ImVec2(min.x + (max.x - min.x - ts.x) * 0.5f, min.y + (max.y - min.y - ts.y) * 0.5f),
+            hovered ? col::bright : col::text, label);
 
         ImGui::PopID();
         return clicked;
@@ -68,10 +69,10 @@ namespace gui
 
     static void info_row(ImDrawList* dl, ImVec2 pos, float w, float h, const char* label, const std::string& value, bool sep)
     {
-        widgets::text_outlined(dl, ImVec2(pos.x + 10.f, pos.y + (h - ImGui::GetTextLineHeight()) * 0.5f), IM_COL32(140, 140, 140, 255), label);
-        widgets::text_outlined(dl, ImVec2(pos.x + 80.f, pos.y + (h - ImGui::GetTextLineHeight()) * 0.5f), IM_COL32(225, 225, 225, 255), value.c_str());
+        dl->AddText(ImVec2(pos.x + 10.f, pos.y + (h - ImGui::GetTextLineHeight()) * 0.5f), col::text, label);
+        dl->AddText(ImVec2(pos.x + 80.f, pos.y + (h - ImGui::GetTextLineHeight()) * 0.5f), col::bright, value.c_str());
         if (sep)
-            dl->AddLine(ImVec2(pos.x, pos.y + h), ImVec2(pos.x + w, pos.y + h), ImGui::GetColorU32(border_inner));
+            dl->AddLine(ImVec2(pos.x, pos.y + h), ImVec2(pos.x + w, pos.y + h), col::divider);
     }
 
     static void render_decompiled_window(bool* open, ImVec2 prop_pos, ImVec2 prop_size, editor::lua_editor& ed)
@@ -79,9 +80,9 @@ namespace gui
         if (!open || !*open)
             return;
 
-        constexpr float title_h = 26.f;
-        constexpr float margin = 3.f;
-        constexpr float gap = 6.f;
+        constexpr float title_h = 30.f;
+        constexpr float margin = 8.f;
+        constexpr float gap = 8.f;
 
         static float win_w = 560.f;
         static float win_h = 340.f;
@@ -90,23 +91,16 @@ namespace gui
         ImGui::SetNextWindowSize(ImVec2(win_w, win_h), ImGuiCond_Appearing);
         ImGui::SetNextWindowSizeConstraints(ImVec2(360.f, 180.f), ImVec2(FLT_MAX, FLT_MAX));
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_outer);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(30.f / 255.f, 30.f / 255.f, 39.f / 255.f, 176.f / 255.f));  // matcha card fill over the DWM blur
+        matcha_tool::push_scope();
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.f, 0.f, 0.f, 0.f));
         bool visible = ImGui::Begin("##decompiled_window", nullptr,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar |
             0 | ImGuiWindowFlags_NoMove);
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-        if (visible)
-        {
-            const ImVec2 gp = ImGui::GetWindowPos();
-            const ImVec2 gs = ImGui::GetWindowSize();
-            glass::add_rect(gp.x, gp.y, gs.x, gs.y, 8.f, ImGui::GetStyle().Alpha);   // frosted panel for this window
-        }
+        ImGui::PopStyleColor();
 
         if (!visible)
         {
+            matcha_tool::pop_scope();
             ImGui::End();
             return;
         }
@@ -115,40 +109,19 @@ namespace gui
         ImVec2 ws = ImGui::GetWindowSize();
         win_w = ws.x;
         win_h = ws.y;
-        ImDrawList* draw = ImGui::GetWindowDrawList();
 
-        // frosted-glass backdrop for the whole window, tinted by the gui glass
-        // tint slider like the main menu (fade follows the window's style alpha)
-        const float fa = ImGui::GetStyle().Alpha;
-        glass::draw(draw, ImVec2(wp.x + 1.f, wp.y + 1.f), ImVec2(wp.x + ws.x - 1.f, wp.y + ws.y - 1.f), 8.f, fa);
-        glass::draw_header(draw, wp, ws, title_h, fa);
+        matcha_tool::rect body = matcha_tool::card("decompiled", open, title_h, margin);
+        matcha_tool::body_bg_begin();
 
-        ImVec2 title_ts = ImGui::CalcTextSize("decompiled");
-        widgets::text_outlined(draw, ImVec2(wp.x + (ws.x - title_ts.x) * 0.5f, wp.y + (title_h - title_ts.y) * 0.5f),
-            IM_COL32(230, 230, 230, 255), "decompiled");
-
-        ImVec2 xsz = ImGui::CalcTextSize("X");
-        ImVec2 xmin(wp.x + ws.x - xsz.x - 14.f, wp.y);
-        ImGui::SetCursorScreenPos(xmin);
-        ImGui::InvisibleButton("##decompiled_close", ImVec2(xsz.x + 14.f, title_h));
-        bool xhov = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked())
-            *open = false;
-        widgets::text_outlined(draw, ImVec2(xmin.x + 7.f, wp.y + (title_h - xsz.y) * 0.5f),
-            xhov ? IM_COL32(255, 255, 255, 255) : IM_COL32(160, 160, 160, 255), "X");
-
-        float body_top = title_h + margin;
-        float body_h = ws.y - body_top - margin;
-        float body_w = ws.x - margin * 2.f;
-
-        ImGui::SetCursorPos(ImVec2(margin, body_top));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_inner);
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.06f, 0.06f, 0.07f, 0.55f));  // translucent - lets the glass show
         ed.readonly = true;
         ed.show_scrollbar = false;
-        ed.render("##decompiled_ed", ImVec2(body_w, body_h));
-        ImGui::PopStyleColor(2);
+        ImGui::SetCursorPos(ImVec2(body.x, body.y));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, col::control);
+        ed.render("##decompiled_ed", ImVec2(body.w, body.h));
+        ImGui::PopStyleColor();
 
+        matcha_tool::body_bg_end();
+        matcha_tool::pop_scope();
         ImGui::End();
     }
 
@@ -234,13 +207,13 @@ namespace gui
             sync_value_bufs();
         }
 
-        constexpr float title_h = 26.f;
-        constexpr float margin = 3.f;
-        constexpr float gap = 6.f;
+        constexpr float title_h = 30.f;
+        constexpr float margin = 8.f;
+        constexpr float gap = 8.f;
         constexpr float header_h = 22.f;
         constexpr float info_row_h = 24.f;
         constexpr float btn_h = 28.f;
-        constexpr float gap_y = 6.f;
+        constexpr float gap_y = 8.f;
         constexpr float prop_w = 400.f;
         constexpr float edit_row_h = 28.f;
 
@@ -269,61 +242,34 @@ namespace gui
         ImGui::SetNextWindowPos(ImVec2(anchor_pos.x + anchor_size.x + gap, anchor_pos.y), ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(prop_w, fit_h), ImGuiCond_Always);
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_outer);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(30.f / 255.f, 30.f / 255.f, 39.f / 255.f, 176.f / 255.f));  // matcha card fill over the DWM blur
+        matcha_tool::push_scope();
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.f, 0.f, 0.f, 0.f));
         bool visible = ImGui::Begin("##properties_window", nullptr,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar |
             0 | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-        if (visible)
-        {
-            const ImVec2 gp = ImGui::GetWindowPos();
-            const ImVec2 gs = ImGui::GetWindowSize();
-            glass::add_rect(gp.x, gp.y, gs.x, gs.y, 8.f, ImGui::GetStyle().Alpha);   // frosted panel for this window
-        }
+        ImGui::PopStyleColor();
 
         if (!visible)
         {
+            matcha_tool::pop_scope();
             ImGui::End();
             return;
         }
 
         ImVec2 wp = ImGui::GetWindowPos();
         ImVec2 ws = ImGui::GetWindowSize();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-
-        // frosted-glass backdrop for the whole window, tinted by the gui glass
-        // tint slider like the main menu (fade follows the window's style alpha)
-        const float fa = ImGui::GetStyle().Alpha;
-        glass::draw(draw, ImVec2(wp.x + 1.f, wp.y + 1.f), ImVec2(wp.x + ws.x - 1.f, wp.y + ws.y - 1.f), 8.f, fa);
-        glass::draw_header(draw, wp, ws, title_h, fa);
-
-        ImVec2 title_ts = ImGui::CalcTextSize("properties");
-        widgets::text_outlined(draw, ImVec2(wp.x + (ws.x - title_ts.x) * 0.5f, wp.y + (title_h - title_ts.y) * 0.5f),
-            IM_COL32(230, 230, 230, 255), "properties");
-
-        ImVec2 xsz = ImGui::CalcTextSize("X");
-        ImVec2 xmin(wp.x + ws.x - xsz.x - 14.f, wp.y);
-        ImGui::SetCursorScreenPos(xmin);
-        ImGui::InvisibleButton("##properties_close", ImVec2(xsz.x + 14.f, title_h));
-        bool xhov = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked())
-        {
-            *open = false;
+        matcha_tool::rect body = matcha_tool::card("properties", open, title_h, margin);
+        if (!*open)
             show_decompiled = false;
-        }
-        widgets::text_outlined(draw, ImVec2(xmin.x + 7.f, wp.y + (title_h - xsz.y) * 0.5f),
-            xhov ? IM_COL32(255, 255, 255, 255) : IM_COL32(160, 160, 160, 255), "X");
+        matcha_tool::body_bg_begin();
 
-        float body_top = title_h + margin;
-        float body_h = ws.y - body_top - margin;
-        float body_w = ws.x - margin * 2.f;
+        float body_top = body.y;
+        float body_h = body.h;
+        float body_w = body.w;
 
-        ImGui::SetCursorPos(ImVec2(margin, body_top));
-        ImGui::PushStyleColor(ImGuiCol_Border, border_inner);
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.06f, 0.06f, 0.07f, 0.55f));  // translucent - lets the glass show
+        ImGui::SetCursorPos(ImVec2(body.x, body.y));
+        ImGui::PushStyleColor(ImGuiCol_Border, col::outline);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.f, 0.f, 0.f, 0.f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
         ImGui::BeginChild("##properties_body", ImVec2(body_w, body_h), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
         ImGui::PopStyleVar();
@@ -347,9 +293,8 @@ namespace gui
             ImVec2 ip = ImGui::GetWindowPos();
             ImVec2 isz = ImGui::GetWindowSize();
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            ImVec2 hts = ImGui::CalcTextSize("info");
-            widgets::text_outlined(dl, ImVec2(ip.x + (isz.x - hts.x) * 0.5f, ip.y + (header_h - hts.y) * 0.5f), IM_COL32(210, 210, 210, 255), "info");
-            dl->AddLine(ImVec2(ip.x, ip.y + header_h), ImVec2(ip.x + isz.x, ip.y + header_h), IM_COL32(255, 255, 255, 35));
+            dl->AddText(ImVec2(ip.x + 10.f, ip.y + (header_h - ImGui::GetTextLineHeight()) * 0.5f), col::text, "info");
+            dl->AddLine(ImVec2(ip.x, ip.y + header_h), ImVec2(ip.x + isz.x, ip.y + header_h), col::divider);
 
             float y = ip.y + header_h;
             info_row(dl, ImVec2(ip.x, y), isz.x, info_row_h, "class", target.cls, true);
@@ -375,19 +320,15 @@ namespace gui
                 ImVec2 vsz = ImGui::GetWindowSize();
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 const char* hdr = is_hum ? "humanoid" : "value";
-                ImVec2 hts = ImGui::CalcTextSize(hdr);
-                widgets::text_outlined(dl, ImVec2(vp.x + (vsz.x - hts.x) * 0.5f, vp.y + (header_h - hts.y) * 0.5f), IM_COL32(210, 210, 210, 255), hdr);
-                dl->AddLine(ImVec2(vp.x, vp.y + header_h), ImVec2(vp.x + vsz.x, vp.y + header_h), IM_COL32(255, 255, 255, 35));
+                dl->AddText(ImVec2(vp.x + 10.f, vp.y + (header_h - ImGui::GetTextLineHeight()) * 0.5f), col::text, hdr);
+                dl->AddLine(ImVec2(vp.x, vp.y + header_h), ImVec2(vp.x + vsz.x, vp.y + header_h), col::divider);
 
                 constexpr float pad = 8.f;
-                float field_w = vsz.x - pad * 2.f;
                 float y = header_h + 4.f;
 
                 auto edit_row = [&](const char* label, char* buf, int buf_sz, auto apply) {
                     ImGui::SetCursorScreenPos(ImVec2(vp.x + pad, vp.y + y));
-                    ImGui::PushItemWidth(field_w);
-                    widgets::input_text(label, buf, buf_sz);
-                    ImGui::PopItemWidth();
+                    ui::input(label, buf, (size_t)buf_sz, nullptr);
                     if (ImGui::IsItemDeactivatedAfterEdit())
                         apply();
                     y += edit_row_h;
@@ -398,7 +339,7 @@ namespace gui
                     ImGui::SetCursorScreenPos(ImVec2(vp.x + pad, vp.y + y + 2.f));
                     if (!ImGui::IsAnyItemActive())
                         val_bool = Cheat::ValueBase::GetBool(target.address);
-                    if (widgets::checkbox("Value", &val_bool))
+                    if (ui::checkbox("Value", val_bool))
                         Cheat::ValueBase::SetBool(target.address, val_bool);
                 }
                 else if (is_value && target.cls == "IntValue")
@@ -503,9 +444,8 @@ namespace gui
                 ImVec2 ap = ImGui::GetWindowPos();
                 ImVec2 asz = ImGui::GetWindowSize();
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                ImVec2 hts = ImGui::CalcTextSize("actions");
-                widgets::text_outlined(dl, ImVec2(ap.x + (asz.x - hts.x) * 0.5f, ap.y + (header_h - hts.y) * 0.5f), IM_COL32(210, 210, 210, 255), "actions");
-                dl->AddLine(ImVec2(ap.x, ap.y + header_h), ImVec2(ap.x + asz.x, ap.y + header_h), IM_COL32(255, 255, 255, 35));
+                dl->AddText(ImVec2(ap.x + 10.f, ap.y + (header_h - ImGui::GetTextLineHeight()) * 0.5f), col::text, "actions");
+                dl->AddLine(ImVec2(ap.x, ap.y + header_h), ImVec2(ap.x + asz.x, ap.y + header_h), col::divider);
 
                 const char* labels[] = { "dump", "save", "copy hex", "decompile" };
                 constexpr int count = 4;
@@ -597,9 +537,11 @@ namespace gui
 
         ImGui::EndChild();
         ImGui::PopStyleColor(2);
+        matcha_tool::body_bg_end();
 
         ImVec2 prop_pos = wp;
         ImVec2 prop_size = ws;
+        matcha_tool::pop_scope();
         ImGui::End();
 
         if (is_script && show_decompiled)
