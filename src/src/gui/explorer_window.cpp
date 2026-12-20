@@ -253,7 +253,7 @@ namespace
 
         EnsureRoot();
 
-        constexpr float title_h = 30.f;
+        constexpr float title_h = 44.f;
         constexpr float margin = 8.f;
 
         ImVec2 center = ImGui::GetMainViewport()->GetCenter();
@@ -276,7 +276,7 @@ namespace
 
         ImVec2 wp = ImGui::GetWindowPos();
         ImVec2 ws = ImGui::GetWindowSize();
-        matcha_tool::rect body = matcha_tool::card("explorer", open, title_h, margin);
+        matcha_tool::rect body = matcha_tool::card("Explorer", open, title_h, margin);
         if (!*open)
             properties_open = false;
 
@@ -292,7 +292,7 @@ namespace
         ImGui::PopStyleVar();
 
         constexpr float search_pad = 6.f;
-        constexpr float header_h = 22.f;
+        constexpr float header_h = 30.f;
 
         ImGui::SetCursorPos(ImVec2(search_pad, search_pad));
         bool changed = ui::input("##explorer_search", search_buf, sizeof(search_buf), "search...");
@@ -316,9 +316,8 @@ namespace
             ImVec2 pp = ImGui::GetWindowPos();
             ImVec2 psz = ImGui::GetWindowSize();
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            ImVec2 hts = ImGui::CalcTextSize("datamodel");
-            dl->AddText(ImVec2(pp.x + 8.f, pp.y + (header_h - hts.y) * 0.5f), col::text, "datamodel");
-            dl->AddLine(ImVec2(pp.x + 1.f, pp.y + header_h), ImVec2(pp.x + psz.x - 1.f, pp.y + header_h), col::divider);
+            dl->AddText(ImVec2(pp.x + 14.f, pp.y + 11.f), col::text, "datamodel");
+            dl->AddLine(ImVec2(pp.x + 14.f, pp.y + header_h), ImVec2(pp.x + psz.x - 14.f, pp.y + header_h), col::divider);
 
             ImGui::SetCursorPos(ImVec2(0.f, header_h));
             ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.f, 0.f, 0.f, 0.f));

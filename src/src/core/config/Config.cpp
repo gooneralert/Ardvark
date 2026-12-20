@@ -491,6 +491,7 @@ bool Save(const std::string& name)
 
     PutInt(out, "aim.bind", s.aim.bind);
     PutInt(out, "aim.bind_mode", s.aim.bind_mode);
+    PutBool(out, "aim.enabled", s.aim.aimbot_enabled);
     PutInt(out, "aim.type", s.aim.type);
     PutInt(out, "aim.silent_method", s.aim.silent_method);
     PutBool(out, "aim.silent_enabled", s.aim.silent_enabled);
@@ -878,6 +879,16 @@ bool Load(const std::string& name)
 		GetBool(kv, "aim.silent_enabled", s.aim.silent_enabled);
 	else if (s.aim.type == 2)
 		s.aim.silent_enabled = true;
+	if (kv.count("aim.enabled"))
+	{
+		GetBool(kv, "aim.enabled", s.aim.aimbot_enabled);
+	}
+	else if (s.aim.type == 2)
+	{
+		s.aim.aimbot_enabled = false;
+	}
+	if (s.aim.type < 0 || s.aim.type > 1)
+		s.aim.type = 0;
 	GetInt(kv, "aim.silent_bind", s.aim.silent_bind);
 	GetInt(kv, "aim.silent_bind_mode", s.aim.silent_bind_mode);
 

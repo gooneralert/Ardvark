@@ -42,7 +42,7 @@ namespace
 	static const std::vector<const char*> k_target = { "FOV Center", "Distance", "Lowest HP" };
 	static const std::vector<const char*> k_part_sel = { "Cycle", "Random", "Closest" };
 	static const std::vector<const char*> k_pos = { "Center", "Mouse" };
-	static const std::vector<const char*> k_aim_type = { "Mouse", "Camera", "Off" };
+	static const std::vector<const char*> k_aim_type = { "Mouse", "Camera" };
 
 	// target selection rows - shared by the Aimbot and Silent pages
 	void cfg_target(AimbotConfig& cfg)
@@ -153,10 +153,10 @@ namespace
 		// off = type "off". Its marker holds the key, the range checks and the
 		// sticky tuning, so MAIN stays a clean list of seven toggles.
 		{
-			bool on = Cheat::g_Settings.aim.type != 2;
+			bool on = Cheat::g_Settings.aim.aimbot_enabled;
 			static bool s_enabled_open = false;
 			row_checkbox_expand("Enabled", &on, &s_enabled_open);
-			Cheat::g_Settings.aim.type = on ? 0 : 2;
+			Cheat::g_Settings.aim.aimbot_enabled = on;
 			if (s_enabled_open)
 			{
 				row_keybind("##aim_kb", "Aim Key", &Cheat::g_Settings.aim.bind,
@@ -237,6 +237,8 @@ namespace
 			}
 		}
 
+		if (Cheat::g_Settings.aim.type < 0 || Cheat::g_Settings.aim.type > 1)
+			Cheat::g_Settings.aim.type = 0;
 		row_combo("Aim Type", &Cheat::g_Settings.aim.type, k_aim_type);
 	}
 
@@ -343,10 +345,11 @@ void ng_tabs::draw_silent_page()
 
 	begin_column("##sil_l", left_w, h);
 	{
-		section_header("MAIN");
-		begin_section("##sil_main");
-		{
-			row_keybind("##silent_kb", "silent key",
+					section_header("MAIN");
+			begin_section("##sil_main");
+			{
+				row_checkbox("Enabled", &g_Settings.aim.silent_enabled);
+				row_keybind("##silent_kb", "silent key",
 			            &g_Settings.aim.silent_bind, &g_Settings.aim.silent_bind_mode);
 
 			const bool pf_aim = Games::PhantomForces::IsActivePlace();

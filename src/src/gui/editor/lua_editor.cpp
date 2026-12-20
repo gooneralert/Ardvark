@@ -65,12 +65,12 @@ namespace editor
     {
         switch (k)
         {
-        case tok_kw:      return IM_COL32(120, 180, 220, 255);
-        case tok_str:     return IM_COL32(200, 140, 180, 255);
-        case tok_num:     return IM_COL32(140, 200, 120, 255);
-        case tok_comment: return IM_COL32(110, 110, 110, 255);
-        case tok_ident:   return IM_COL32(220, 220, 220, 255);
-        default:          return IM_COL32(200, 200, 200, 255);
+        case tok_kw:      return IM_COL32(181, 96, 96, 255);
+        case tok_str:     return IM_COL32(83, 153, 98, 255);
+        case tok_num:     return IM_COL32(181, 150, 57, 255);
+        case tok_comment: return IM_COL32(80, 80, 90, 255);
+        case tok_ident:   return IM_COL32(175, 175, 185, 255);
+        default:          return IM_COL32(140, 140, 150, 255);
         }
     }
 
@@ -379,7 +379,7 @@ namespace editor
                 float x0 = char_x(r, a);
                 float x1 = char_x(r, b);
                 if (a == b) x1 = x0 + 4.f;
-                dl->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + line_h), IM_COL32(60, 80, 110, 160));
+                dl->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + line_h), IM_COL32(181, 96, 96, 46));
             }
         }
 
@@ -393,7 +393,7 @@ namespace editor
             char num[16];
             snprintf(num, sizeof(num), "%d", row + 1);
             ImVec2 ns = ImGui::CalcTextSize(num);
-            dl->AddText(ImVec2(origin.x + gutter_w - ns.x - 6.f, y), IM_COL32(90, 140, 150, 255), num);
+                            dl->AddText(ImVec2(origin.x + gutter_w - ns.x - 6.f, y), IM_COL32(80, 80, 90, 255), num);
             draw_line_tokens(dl, ImVec2(origin.x + gutter_w + pad - scroll_x, y), lines[row]);
         }
 

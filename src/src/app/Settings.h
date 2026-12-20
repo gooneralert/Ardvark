@@ -352,9 +352,10 @@ namespace Cheat {
         struct {
             int  bind{ 0 };
             int  bind_mode{ 0 };
-            int  type{ 0 }; // 0 mouse, 1 camera, 2 off (без аимбота, silent отдельно)
+            bool aimbot_enabled{ true }; // master switch for Aimbot (mouse/camera)
+            int  type{ 0 }; // 0 mouse, 1 camera
             int  silent_method{ SILENT_RAYCAST };
-            bool silent_enabled{ true }; // всегда on, рубит silent key
+            bool silent_enabled{ true }; // master switch for Silent Aim
             int  silent_bind{ 0 }; // 0 = нет бинда — silent выключен
             int  silent_bind_mode{ 0 };
 
@@ -372,9 +373,6 @@ namespace Cheat {
             {
                 if (type == 1)
                     return camera;
-
-                else if (type == 2)
-                    return silent;
 
                 return mouse;
             }

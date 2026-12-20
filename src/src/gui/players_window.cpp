@@ -146,7 +146,7 @@ namespace gui
         if (!open || !*open)
             return;
 
-        constexpr float title_h = 30.f;
+        constexpr float title_h = 44.f;
         constexpr float margin = 8.f;
         constexpr float gap = 8.f;
 
@@ -167,7 +167,7 @@ namespace gui
             return;
         }
 
-        matcha_tool::rect body = matcha_tool::card("players", open, title_h, margin);
+        matcha_tool::rect body = matcha_tool::card("Players", open, title_h, margin);
         matcha_tool::body_bg_begin();
 
         const float list_w = std::max(150.f, body.w * 0.30f);

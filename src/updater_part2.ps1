@@ -1,43 +1,36 @@
-﻿# updater_part2.ps1 - Part 2 of 2 (lives inside src/)
+# updater_part2.ps1 - Part 2 of 2 (lives inside src/)
 # Everything after the source install:
-#   Step 3 - Downloads the two offset files, merges them, and writes
-#            src\src\core\roblox\offsets\Offsets.h
+#   Step 3 - Reads the two local offset files (offsets.h and offsets2.h),
+#            merges them, and writes src\src\core\roblox\offsets\Offsets.h
 #   Step 4 - Builds the external with MSBuild (Release x64)
 #   Step 5 - Creates the Ardvark.lnk shortcut one folder above src
 #
 # Booted automatically by updater.ps1 (part 1) from the freshly downloaded
-# src, or run it directly from src. Offset URLs and version.txt belong to the
-# repo root (one folder up from here).
+# src, or run it directly from src.
 #
-# Theos (offsets.imtheo.lol) is the primary source.
-# Jonah (dumper.jonah.cool) fills in missing offsets.
-# Version is auto-extracted from theos to build the matching Jonah URL.
-# Duplicates: if an offset name already exists in the same namespace from theos,
-# the Jonah version is skipped (primary wins).
+# Offset sources (local files, no downloads):
+#   offsets.h  is the primary source.
+#   offsets2.h fills in missing offsets.
+# Duplicates: if an offset name already exists in the same namespace from
+# offsets.h, the offsets2.h version is skipped (primary wins).
 #
 # Parameters (optional):
 #   -OutputFile : path to output file (default: src\core\roblox\offsets\Offsets.h
 #                 relative to this script, i.e. inside this src folder)
-#   -TheosUrl   : URL for theos offsets (default: https://offsets.imtheo.lol/offsets.hpp)
-#   -JonahUrl   : explicit Jonah URL (default: auto-built from version)
-#                 a local file path is also accepted (e.g. C:\offsets\jonah.h)
-#   -Version    : explicit version string (default: extracted from theos)
-#
-# Automatic fallback: if fetching the Jonah offsets fails (site down, curl error,
-# or a response that is not an offsets header), this script falls back to the
-# local src\core\roblox\offsets\jonah_offsets.h shipped next to it.
+#   -TheosUrl   : unused, kept only so part 1 can still pass it
+#   -JonahUrl   : unused, kept only so part 1 can still pass it
+#   -Version    : unused, kept only so part 1 can still pass it
 
 [CmdletBinding()]
 param(
     [string]$OutputFile   = 'src\core\roblox\offsets\Offsets.h',
-    [string]$TheosUrl     = 'https://offsets.imtheo.lol/offsets.hpp',
+    [string]$TheosUrl     = '',
     [string]$JonahUrl     = '',
     [string]$Version      = ''
 )
 
 try {
 $ErrorActionPreference = 'Stop'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 # Resolve output path relative to this script if not rooted
 if (-not [System.IO.Path]::IsPathRooted($OutputFile)) {
@@ -45,273 +38,324 @@ if (-not [System.IO.Path]::IsPathRooted($OutputFile)) {
     $OutputFile = Join-Path $scriptDir $OutputFile
 }
 
-# ---- Helper: extract Roblox version from theos file content ----
-function Get-VersionFromTheosContent {
-    param([string]$Content)
-    if ($Content -match 'Roblox Version\s*:\s*([\w-]+)') {
-        return $matches[1]
-    }
-    return $null
+# ---- Helper: case-sensitive ordered map ----
+function New-Map {
+    return New-Object -TypeName System.Collections.Specialized.OrderedDictionary -ArgumentList ([System.StringComparer]::Ordinal)
 }
 
-# ---- Determine version for Jonah URL ----
-$version = $Version
-if (-not $version -and -not $JonahUrl) {
-    # Try environment variable
-    $envVer = [Environment]::GetEnvironmentVariable('THEOS_VERSION')
-    if ($envVer) {
-        $version = $envVer
-        Write-Host "Using version from environment variable THEOS_VERSION: $version"
-    }
-    else {
-        # Try version.txt in script directory, then one folder up (repo root)
-        $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-        $versionFile = Join-Path $scriptDir 'version.txt'
-        if (-not (Test-Path $versionFile)) {
-            $versionFile = Join-Path (Split-Path -Parent $scriptDir) 'version.txt'
-        }
-        if (Test-Path $versionFile) {
-            $version = (Get-Content $versionFile -Raw).Trim()
-            Write-Host "Using version from $versionFile : $version"
-        }
-    }
-}
-
-# Download theos first to extract version if needed
-Write-Host "Downloading theos offsets from $TheosUrl ..."
-$tmpTheos = Join-Path $env:TEMP 'offsets_theos.hpp'
-$tmpJonah = Join-Path $env:TEMP 'offsets_jonah.h'
-curl.exe -L --fail --silent --show-error -A "Mozilla/5.0" -o $tmpTheos $TheosUrl
-if ($LASTEXITCODE -ne 0) { throw "Failed to download theos offsets (curl exit code $LASTEXITCODE)." }
-$theosContent = Get-Content -Path $tmpTheos -Raw
-
-# If we still don't have a version and JonahUrl is not explicitly set, extract from theos
-if (-not $JonahUrl -and -not $version) {
-    $version = Get-VersionFromTheosContent -Content $theosContent
-    if ($version) {
-        Write-Host "Extracted version from theos file: $version"
-    } else {
-        Write-Host "Could not extract version from theos file, will use default Jonah URL."
-    }
-}
-
-# Build Jonah URL
-if ($JonahUrl) {
-    Write-Host "Using explicit Jonah URL: $JonahUrl"
-    $primaryUrl = $JonahUrl
-} elseif ($version) {
-    $primaryUrl = "https://dumper.jonah.cool/$version/offsets.h"
-    Write-Host "Using version-based Jonah URL: $primaryUrl"
-} else {
-    $primaryUrl = 'https://dumper.jonah.cool/offsets.h'
-    Write-Host "No version found, using default Jonah URL: $primaryUrl"
-}
-
-# ---- Helper: locate the local jonah_offsets.h shipped with the source ----
-function Find-LocalJonahOffsets {
-    param([string]$OutFile)
+# ---- Helper: locate a local offsets file ----
+function Find-LocalOffsetsFile {
+    param([string]$Name, [string]$OutFile)
 
     $candidates = @()
-    # Preferred: right next to the Offsets.h this script generates.
-    if ($OutFile) {
-        $candidates += (Join-Path (Split-Path -Parent $OutFile) 'jonah_offsets.h')
-    }
-    # Then the packaged locations below the script directory.
+    # Next to this script, and one folder up (repo root, next to updater.ps1).
     if ($PSScriptRoot) {
-        $candidates += (Join-Path $PSScriptRoot 'src\core\roblox\offsets\jonah_offsets.h')
-        $candidates += (Join-Path $PSScriptRoot 'src\src\core\roblox\offsets\jonah_offsets.h')
+        $candidates += (Join-Path $PSScriptRoot $Name)
+        $candidates += (Join-Path (Split-Path -Parent $PSScriptRoot) $Name)
     }
 
     foreach ($candidate in $candidates) {
-        if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+        if (-not $candidate) { continue }
+        # Never read the generated Offsets.h as a source (case-insensitive match).
+        if ($OutFile -and ($candidate -ieq $OutFile)) { continue }
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             return $candidate
         }
     }
     return $null
 }
 
-# ---- Acquire Jonah (secondary source) - local file path or download ----
-# $primaryUrl may be a URL or a local file path. If it points to an existing
-# file, read it directly instead of downloading ("exact same, just a file").
-if ($primaryUrl -match '^[a-zA-Z]+://') {
-    Write-Host "Downloading Jonah offsets (secondary source) from $primaryUrl ..."
-    curl.exe -L --fail --silent --show-error -A "Mozilla/5.0" -o $tmpJonah $primaryUrl
+# ---- Read the two local offset files ----
+$primaryFile = Find-LocalOffsetsFile -Name 'offsets.h' -OutFile $OutputFile
+if (-not $primaryFile) {
+    throw 'offsets.h not found. Put offsets.h next to updater.ps1 or next to updater_part2.ps1.'
+}
+$secondaryFile = Find-LocalOffsetsFile -Name 'offsets2.h' -OutFile $OutputFile
+if (-not $secondaryFile) {
+    throw 'offsets2.h not found. Put offsets2.h next to updater.ps1 or next to updater_part2.ps1.'
+}
 
-    $jonahContent = $null
-    if ($LASTEXITCODE -eq 0) {
-        $jonahContent = Get-Content -Path $tmpJonah -Raw -ErrorAction SilentlyContinue
-        # A 200 response can still be junk (empty body or an HTML error page).
-        if ([string]::IsNullOrWhiteSpace($jonahContent) -or $jonahContent -match '(?i)<!DOCTYPE\s+html|<html[\s>]') {
-            Write-Host '[!] The Jonah response was not a usable offsets header.'
-            $jonahContent = $null
+Write-Host "Reading primary offsets from $primaryFile ..."
+$primaryContent = Get-Content -Path $primaryFile -Raw
+
+Write-Host "Reading secondary offsets from $secondaryFile ..."
+$secondaryContent = Get-Content -Path $secondaryFile -Raw
+
+# Existing Offsets.h is used only to fill names that the new files do not have.
+$fallbackContent = $null
+$fallbackFile = $null
+if (Test-Path -LiteralPath $OutputFile -PathType Leaf) {
+    $fallbackFile = $OutputFile
+    $fallbackContent = Get-Content -Path $OutputFile -Raw -ErrorAction SilentlyContinue
+}
+
+# ---- Helper: find top-level namespace blocks (brace-matched, comments skipped) ----
+function Get-NamespaceBlocks {
+    param([string]$Text)
+
+    $blocks = @()
+    $i = 0
+    $len = $Text.Length
+    $nsStartRegex = [regex]'^namespace\s+([A-Za-z_]\w*)\s*\{'
+
+    while ($i -lt $len) {
+        $c = $Text[$i]
+
+        # Skip // comments
+        if ($c -eq '/' -and ($i + 1) -lt $len -and $Text[$i + 1] -eq '/') {
+            while ($i -lt $len -and $Text[$i] -ne "`n") { $i++ }
+            continue
+        }
+        # Skip /* */ comments
+        if ($c -eq '/' -and ($i + 1) -lt $len -and $Text[$i + 1] -eq '*') {
+            $i += 2
+            while (($i + 1) -lt $len -and -not ($Text[$i] -eq '*' -and $Text[$i + 1] -eq '/')) { $i++ }
+            $i += 2
+            continue
+        }
+        # Skip string literals
+        if ($c -eq '"') {
+            $i++
+            while ($i -lt $len) {
+                if ($Text[$i] -eq '\') { $i += 2; continue }
+                if ($Text[$i] -eq '"') { $i++; break }
+                $i++
+            }
+            continue
+        }
+
+        if ($c -eq 'n' -and ($i -eq 0 -or $Text[$i - 1] -notmatch '[A-Za-z0-9_]')) {
+            $probeLen = [Math]::Min(160, $len - $i)
+            $m = $nsStartRegex.Match($Text.Substring($i, $probeLen))
+            if ($m.Success) {
+                $name = $m.Groups[1].Value
+                $bodyStart = $i + $m.Length
+
+                # Find the matching closing brace
+                $depth = 1
+                $j = $bodyStart
+                $endIdx = -1
+                while ($j -lt $len) {
+                    $ch = $Text[$j]
+                    if ($ch -eq '/' -and ($j + 1) -lt $len -and $Text[$j + 1] -eq '/') {
+                        while ($j -lt $len -and $Text[$j] -ne "`n") { $j++ }
+                        continue
+                    }
+                    if ($ch -eq '/' -and ($j + 1) -lt $len -and $Text[$j + 1] -eq '*') {
+                        $j += 2
+                        while (($j + 1) -lt $len -and -not ($Text[$j] -eq '*' -and $Text[$j + 1] -eq '/')) { $j++ }
+                        $j += 2
+                        continue
+                    }
+                    if ($ch -eq '"') {
+                        $j++
+                        while ($j -lt $len) {
+                            if ($Text[$j] -eq '\') { $j += 2; continue }
+                            if ($Text[$j] -eq '"') { $j++; break }
+                            $j++
+                        }
+                        continue
+                    }
+                    if ($ch -eq '{') { $depth++ }
+                    elseif ($ch -eq '}') {
+                        $depth--
+                        if ($depth -eq 0) { $endIdx = $j; break }
+                    }
+                    $j++
+                }
+
+                if ($endIdx -lt 0) { break }
+
+                $body = $Text.Substring($bodyStart, $endIdx - $bodyStart)
+                $blocks += @{ Name = $name; Body = $body; Start = $i; End = $endIdx + 1 }
+                $i = $endIdx + 1
+                continue
+            }
+        }
+        $i++
+    }
+    return $blocks
+}
+
+# ---- Helper: blank out block ranges but keep line breaks ----
+function Remove-Blocks {
+    param([string]$Text, [array]$Blocks)
+
+    if ($Blocks.Count -eq 0) { return $Text }
+
+    $sb = New-Object System.Text.StringBuilder
+    $pos = 0
+    foreach ($b in $Blocks) {
+        $null = $sb.Append($Text.Substring($pos, $b.Start - $pos))
+        $chunk = $Text.Substring($b.Start, $b.End - $b.Start)
+        $null = $sb.Append(($chunk -replace '[^\r\n]', ' '))
+        $pos = $b.End
+    }
+    $null = $sb.Append($Text.Substring($pos))
+    return $sb.ToString()
+}
+
+# ---- Helper: walk scopes and collect offsets/enums ----
+function Add-Scope {
+    param(
+        [string]$Text,
+        [bool]$IsRoot,
+        [string]$NamespaceName,
+        [hashtable]$State,
+        [hashtable]$Rules
+    )
+
+    $blocks = @(Get-NamespaceBlocks -Text $Text)
+
+    # Nested namespace blocks become top-level namespaces in the output.
+    foreach ($b in $blocks) {
+        Add-Scope -Text $b.Body -IsRoot $false -NamespaceName $b.Name -State $State -Rules $Rules
+    }
+
+    $direct = Remove-Blocks -Text $Text -Blocks $blocks
+
+    if ($IsRoot) {
+        foreach ($dm in $Rules.DefineRegex.Matches($direct)) {
+            $name  = $dm.Groups['name'].Value
+            $value = $dm.Groups['value'].Value
+            if (-not $State.Global.Contains($name)) {
+                $State.Global[$name] = @{ Value = $value; Type = '#define' }
+            }
+        }
+        foreach ($om in $Rules.OffsetRegex.Matches($direct)) {
+            $name  = $om.Groups['name'].Value
+            $value = $om.Groups['value'].Value
+            $type  = $om.Groups['type'].Value
+            if (-not $State.Global.Contains($name)) {
+                $State.Global[$name] = @{ Value = $value; Type = $type }
+            }
+        }
+        foreach ($em in $Rules.EnumRegex.Matches($direct)) {
+            $enumName = $em.Groups['name'].Value
+            if (-not $State.GlobalEnums.Contains($enumName)) {
+                $State.GlobalEnums[$enumName] = $em.Value
+            }
         }
     } else {
-        Write-Host "[!] Failed to download Jonah offsets (curl exit code $LASTEXITCODE)."
-    }
+        $foundOffsets = (New-Map)
+        foreach ($om in $Rules.OffsetRegex.Matches($direct)) {
+            $name  = $om.Groups['name'].Value
+            $value = $om.Groups['value'].Value
+            $type  = $om.Groups['type'].Value
+            if (-not $foundOffsets.Contains($name)) {
+                $foundOffsets[$name] = @{ Value = $value; Type = $type }
+            }
+        }
+        $foundEnums = (New-Map)
+        foreach ($em in $Rules.EnumRegex.Matches($direct)) {
+            $enumName = $em.Groups['name'].Value
+            if (-not $foundEnums.Contains($enumName)) {
+                $foundEnums[$enumName] = $em.Value
+            }
+        }
 
-    # Any failure above -> use the jonah_offsets.h shipped with src.
-    if (-not $jonahContent) {
-        $localJonah = Find-LocalJonahOffsets -OutFile $OutputFile
-        if (-not $localJonah) {
-            throw "Failed to fetch Jonah offsets from $primaryUrl and no local jonah_offsets.h fallback was found."
+        # Skip empty containers such as "namespace Offsets {" that only hold nested namespaces.
+        if ($foundOffsets.Count -eq 0 -and $foundEnums.Count -eq 0) { return }
+
+        if (-not $State.Namespaces.Contains($NamespaceName)) {
+            $State.Namespaces[$NamespaceName] = (New-Map)
+            $State.Enums[$NamespaceName]     = (New-Map)
+            [void]$State.Order.Add($NamespaceName)
         }
-        Write-Host "[!] Falling back to local file: $localJonah"
-        $jonahContent = Get-Content -Path $localJonah -Raw
-    }
-} else {
-    # Local file: try as-is, then relative to this script's directory.
-    $jonahFile = $primaryUrl
-    if (-not (Test-Path -LiteralPath $jonahFile -PathType Leaf)) {
-        $candidate = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) $primaryUrl
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-            $jonahFile = $candidate
+        foreach ($k in $foundOffsets.Keys) {
+            if (-not $State.Namespaces[$NamespaceName].Contains($k)) {
+                $State.Namespaces[$NamespaceName][$k] = $foundOffsets[$k]
+            }
+        }
+        foreach ($k in $foundEnums.Keys) {
+            if (-not $State.Enums[$NamespaceName].Contains($k)) {
+                $State.Enums[$NamespaceName][$k] = $foundEnums[$k]
+            }
         }
     }
-    if (-not (Test-Path -LiteralPath $jonahFile -PathType Leaf)) {
-        throw "Jonah file not found: $primaryUrl"
-    }
-    Write-Host "Using local Jonah file: $jonahFile"
-    $jonahContent = Get-Content -Path $jonahFile -Raw
 }
 
 # ---- Parsing function (works on any content) ----
 function Parse-OffsetsFile {
     param([string]$Content)
 
-    $namespaceOffsets = [ordered]@{}
-    $namespaceEnums   = [ordered]@{}
-    $namespaceOrder   = @()
-    $globalOffsets    = [ordered]@{}
-    $globalEnums      = [ordered]@{}
-
-    # Capture top-level namespace blocks: namespace Name { ... }
-    $nsRegex = [regex]'(?ms)^[ \t]*namespace\s+([A-Za-z_]\w*)\s*\{[^\r\n]*\r?\n(?<body>.*?)^[ \t]*\}[^\S\r\n]*(?://[^\r\n]*)?[ \t]*(?:\r?\n|$)'
-    $matches = $nsRegex.Matches($Content)
-
-    foreach ($m in $matches) {
-        $nsName = $m.Groups[1].Value
-        $body   = $m.Groups['body'].Value
-
-        if (-not $namespaceOffsets.Contains($nsName)) {
-            $namespaceOffsets[$nsName] = [ordered]@{}
-            $namespaceEnums[$nsName]   = [ordered]@{}
-            $namespaceOrder += $nsName
-        }
-
-        # --- Offset definitions (constexpr) ---
-        $offsetRegex = [regex]'(?m)^[ \t]*(?:(?:inline|static)\s+)?constexpr\s+(?<type>(?:std::|::std::)?(?:ptrdiff_t|int64_t|uint64_t|uintptr_t|DWORD64|int32_t|uint32_t|auto))\s+(?<name>\w+)\s*=\s*(?<value>0x[0-9a-fA-F]+|\d+)\s*;'
-        foreach ($om in $offsetRegex.Matches($body)) {
-            $name  = $om.Groups['name'].Value
-            $value = $om.Groups['value'].Value
-            $type  = $om.Groups['type'].Value
-            if (-not $namespaceOffsets[$nsName].Contains($name)) {
-                $namespaceOffsets[$nsName][$name] = @{ Value = $value; Type = $type }
-            }
-        }
-
-        # --- Enum definitions (enum class / enum) ---
-        $enumRegex = [regex]'(?ms)^[ \t]*enum\s+(?:class\s+)?(?<name>\w+)\s*(?::\s*(?<type>\w+)\s*)?\{(?<body>.*?)\};'
-        foreach ($em in $enumRegex.Matches($body)) {
-            $enumName = $em.Groups['name'].Value
-            $enumBlock = $em.Value
-            if (-not $namespaceEnums[$nsName].Contains($enumName)) {
-                $namespaceEnums[$nsName][$enumName] = $enumBlock
-            }
-        }
+    $state = @{
+        Namespaces  = (New-Map)
+        Enums       = (New-Map)
+        Order       = New-Object System.Collections.ArrayList
+        Global      = (New-Map)
+        GlobalEnums = (New-Map)
+    }
+    $rules = @{
+        OffsetRegex = [regex]'(?m)^[ \t]*(?:(?:inline|static)\s+)?constexpr\s+(?<type>(?:std::|::std::)?(?:ptrdiff_t|int64_t|uint64_t|uintptr_t|DWORD64|int32_t|uint32_t|auto))\s+(?<name>\w+)\s*=\s*(?<value>0x[0-9a-fA-F]+|\d+)\s*;'
+        EnumRegex   = [regex]'(?ms)^[ \t]*enum\s+(?:class\s+)?(?<name>\w+)\s*(?::\s*(?<type>\w+)\s*)?\{(?<body>.*?)\};'
+        DefineRegex = [regex]'(?m)^[ \t]*#define\s+(?<name>\w+)\s+(?<value>0x[0-9a-fA-F]+|\d+)\b'
     }
 
-    # Process remaining content (outside namespaces) for global offsets and enums
-    $remaining = $nsRegex.Replace($Content, '')
-
-    # Global #define offsets
-    $defineRegex = [regex]'(?m)^[ \t]*#define\s+(?<name>\w+)\s+(?<value>0x[0-9a-fA-F]+|\d+)\b'
-    foreach ($dm in $defineRegex.Matches($remaining)) {
-        $name  = $dm.Groups['name'].Value
-        $value = $dm.Groups['value'].Value
-        if (-not $globalOffsets.Contains($name)) {
-            $globalOffsets[$name] = @{ Value = $value; Type = '#define' }
-        }
-    }
-
-    # Global constexpr offsets
-    $globalConstRegex = [regex]'(?m)^[ \t]*(?:(?:inline|static)\s+)?constexpr\s+(?<type>(?:std::|::std::)?(?:ptrdiff_t|int64_t|uint64_t|uintptr_t|DWORD64|int32_t|uint32_t|auto))\s+(?<name>\w+)\s*=\s*(?<value>0x[0-9a-fA-F]+|\d+)\s*;'
-    foreach ($om in $globalConstRegex.Matches($remaining)) {
-        $name  = $om.Groups['name'].Value
-        $value = $om.Groups['value'].Value
-        $type  = $om.Groups['type'].Value
-        if (-not $globalOffsets.Contains($name)) {
-            $globalOffsets[$name] = @{ Value = $value; Type = $type }
-        }
-    }
-
-    # Global enums
-    $globalEnumRegex = [regex]'(?ms)^[ \t]*enum\s+(?:class\s+)?(?<name>\w+)\s*(?::\s*(?<type>\w+)\s*)?\{(?<body>.*?)\};'
-    foreach ($em in $globalEnumRegex.Matches($remaining)) {
-        $enumName = $em.Groups['name'].Value
-        $enumBlock = $em.Value
-        if (-not $globalEnums.Contains($enumName)) {
-            $globalEnums[$enumName] = $enumBlock
-        }
-    }
+    Add-Scope -Text $Content -IsRoot $true -NamespaceName '' -State $state -Rules $rules
 
     return @{
-        Namespaces      = $namespaceOffsets
-        NamespaceEnums  = $namespaceEnums
-        NamespaceOrder  = $namespaceOrder
-        Global          = $globalOffsets
-        GlobalEnums     = $globalEnums
+        Namespaces     = $state.Namespaces
+        NamespaceEnums = $state.Enums
+        NamespaceOrder = @($state.Order)
+        Global         = $state.Global
+        GlobalEnums    = $state.GlobalEnums
     }
 }
 
 # ---- Parse both files ----
-$theos   = Parse-OffsetsFile -Content $theosContent
-$jonah   = Parse-OffsetsFile -Content $jonahContent
+$primary   = Parse-OffsetsFile -Content $primaryContent
+$secondary = Parse-OffsetsFile -Content $secondaryContent
+$fallback  = $null
+if ($fallbackContent) {
+    $fallback = Parse-OffsetsFile -Content $fallbackContent
+}
 
-# ----- Merge: theos (primary) then jonah (secondary, missing only) -----
-$mergedNs       = [ordered]@{}
-$mergedEnums    = [ordered]@{}
+# ----- Merge: primary then secondary (missing only) -----
+$mergedNs       = (New-Map)
+$mergedEnums    = (New-Map)
 $mergedOrder    = @()
 
-# 1. Copy all theos namespaces (offsets + enums)
-foreach ($ns in $theos.NamespaceOrder) {
-    $mergedNs[$ns]    = [ordered]@{}
-    $mergedEnums[$ns] = [ordered]@{}
-    foreach ($off in $theos.Namespaces[$ns].GetEnumerator()) {
+# 1. Copy all primary namespaces (offsets + enums)
+foreach ($ns in $primary.NamespaceOrder) {
+    $mergedNs[$ns]    = (New-Map)
+    $mergedEnums[$ns] = (New-Map)
+    foreach ($off in $primary.Namespaces[$ns].GetEnumerator()) {
         $mergedNs[$ns][$off.Key] = $off.Value
     }
-    foreach ($enum in $theos.NamespaceEnums[$ns].GetEnumerator()) {
+    foreach ($enum in $primary.NamespaceEnums[$ns].GetEnumerator()) {
         $mergedEnums[$ns][$enum.Key] = $enum.Value
     }
     $mergedOrder += $ns
 }
 
-# 2. Copy all theos globals
-$mergedGlobal      = [ordered]@{}
-$mergedGlobalEnums = [ordered]@{}
-foreach ($off in $theos.Global.GetEnumerator())   { $mergedGlobal[$off.Key] = $off.Value }
-foreach ($enum in $theos.GlobalEnums.GetEnumerator()) { $mergedGlobalEnums[$enum.Key] = $enum.Value }
+# 2. Copy all primary globals
+$mergedGlobal      = (New-Map)
+$mergedGlobalEnums = (New-Map)
+foreach ($off in $primary.Global.GetEnumerator())     { $mergedGlobal[$off.Key] = $off.Value }
+foreach ($enum in $primary.GlobalEnums.GetEnumerator()) { $mergedGlobalEnums[$enum.Key] = $enum.Value }
 
-# 3. Add jonah namespaces/offsets/enums only if missing
-foreach ($ns in $jonah.NamespaceOrder) {
+# 3. Add secondary namespaces/offsets/enums only if missing
+foreach ($ns in $secondary.NamespaceOrder) {
     if (-not $mergedNs.Contains($ns)) {
         # New namespace: add everything
-        $mergedNs[$ns]    = [ordered]@{}
-        $mergedEnums[$ns] = [ordered]@{}
+        $mergedNs[$ns]    = (New-Map)
+        $mergedEnums[$ns] = (New-Map)
         $mergedOrder += $ns
-        foreach ($off in $jonah.Namespaces[$ns].GetEnumerator()) {
+        foreach ($off in $secondary.Namespaces[$ns].GetEnumerator()) {
             $mergedNs[$ns][$off.Key] = $off.Value
         }
-        foreach ($enum in $jonah.NamespaceEnums[$ns].GetEnumerator()) {
+        foreach ($enum in $secondary.NamespaceEnums[$ns].GetEnumerator()) {
             $mergedEnums[$ns][$enum.Key] = $enum.Value
         }
     } else {
         # Existing namespace: add only offsets/enums whose name is not already taken
-        foreach ($off in $jonah.Namespaces[$ns].GetEnumerator()) {
+        foreach ($off in $secondary.Namespaces[$ns].GetEnumerator()) {
             if (-not $mergedNs[$ns].Contains($off.Key)) {
                 $mergedNs[$ns][$off.Key] = $off.Value
             }
         }
-        foreach ($enum in $jonah.NamespaceEnums[$ns].GetEnumerator()) {
+        foreach ($enum in $secondary.NamespaceEnums[$ns].GetEnumerator()) {
             if (-not $mergedEnums[$ns].Contains($enum.Key)) {
                 $mergedEnums[$ns][$enum.Key] = $enum.Value
             }
@@ -319,19 +363,54 @@ foreach ($ns in $jonah.NamespaceOrder) {
     }
 }
 
-# 4. Add jonah globals only if missing by name
-foreach ($off in $jonah.Global.GetEnumerator()) {
+# 4. Add secondary globals only if missing by name
+foreach ($off in $secondary.Global.GetEnumerator()) {
     if (-not $mergedGlobal.Contains($off.Key)) {
         $mergedGlobal[$off.Key] = $off.Value
     }
 }
-foreach ($enum in $jonah.GlobalEnums.GetEnumerator()) {
+foreach ($enum in $secondary.GlobalEnums.GetEnumerator()) {
     if (-not $mergedGlobalEnums.Contains($enum.Key)) {
         $mergedGlobalEnums[$enum.Key] = $enum.Value
     }
 }
 
-Write-Host "Merged offsets from $($mergedOrder.Count) namespaces (theos primary)."
+Write-Host "Merged offsets from $($mergedOrder.Count) namespaces (offsets.h primary, offsets2.h secondary)."
+
+# 5. Add old Offsets.h values only for names the new files do not have
+if ($fallback) {
+    $fallbackAdded = 0
+    foreach ($ns in $fallback.NamespaceOrder) {
+        if (-not $mergedNs.Contains($ns)) {
+            $mergedNs[$ns]    = (New-Map)
+            $mergedEnums[$ns] = (New-Map)
+            $mergedOrder += $ns
+        }
+        foreach ($off in $fallback.Namespaces[$ns].GetEnumerator()) {
+            if (-not $mergedNs[$ns].Contains($off.Key)) {
+                $mergedNs[$ns][$off.Key] = $off.Value
+                $fallbackAdded++
+            }
+        }
+        foreach ($enum in $fallback.NamespaceEnums[$ns].GetEnumerator()) {
+            if (-not $mergedEnums[$ns].Contains($enum.Key)) {
+                $mergedEnums[$ns][$enum.Key] = $enum.Value
+            }
+        }
+    }
+    foreach ($off in $fallback.Global.GetEnumerator()) {
+        if (-not $mergedGlobal.Contains($off.Key)) {
+            $mergedGlobal[$off.Key] = $off.Value
+            $fallbackAdded++
+        }
+    }
+    foreach ($enum in $fallback.GlobalEnums.GetEnumerator()) {
+        if (-not $mergedGlobalEnums.Contains($enum.Key)) {
+            $mergedGlobalEnums[$enum.Key] = $enum.Value
+        }
+    }
+    Write-Host "Kept $fallbackAdded old offsets that the new files do not have."
+}
 
 # ----- Generate output file -----
 $lines = @(
@@ -339,9 +418,10 @@ $lines = @(
     '#include <cstdint>'
     ''
     '// geeg offsets'
-    '// Auto-generated by updater.ps1'
-    "// Primary source (theos): $TheosUrl"
-    "// Secondary source (Jonah): $primaryUrl"
+    '// Auto-generated by updater_part2.ps1'
+    "// Primary source: $([System.IO.Path]::GetFileName($primaryFile))"
+    "// Secondary source: $([System.IO.Path]::GetFileName($secondaryFile))"
+    '// Missing names are kept from the previous Offsets.h'
     ''
 )
 
@@ -394,8 +474,6 @@ foreach ($ns in $mergedOrder) {
 }
 
 Set-Content -Path $OutputFile -Value $lines -Encoding Ascii
-
-Remove-Item $tmpTheos, $tmpJonah -ErrorAction SilentlyContinue
 
 Write-Host "Wrote $OutputFile"
 Write-Host ''

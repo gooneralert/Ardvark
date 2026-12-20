@@ -32,7 +32,7 @@ namespace
             ui::help(tip);
     }
 
-    constexpr const char* aim_types[]        = { "Mouse", "Camera", "Silent" };
+    constexpr const char* aim_types[]        = { "Mouse", "Camera" };
     constexpr const char* bind_modes[]       = { "Hold", "Toggle", "Always" };
     constexpr const char* hold_toggle[]      = { "Hold", "Toggle" };
     constexpr const char* silent_methods[]   = { "Viewport", "Mouse", "Raycast", "Magic Bullet", "Phantom" };
@@ -78,9 +78,13 @@ void tabs::combat()
     ui::begin_panel("aimbot", aim_tabs, aim_tab);
     if (aim_tab == 0)
     {
-        ui::combo("Aim Type", S.aim.type, aim_types);
+        if (S.aim.type < 0 || S.aim.type > 1)
+            S.aim.type = 0;
+        ui::checkbox("Enabled", S.aim.aimbot_enabled);
+        ui::row("Keybind");
         ui::keybind(S.aim.bind);
         ui::combo("Bind Mode", S.aim.bind_mode, bind_modes);
+        ui::combo("Aim Type", S.aim.type, aim_types);
         ui::checkbox("Visible Check", aim().visible_only);
         ui::checkbox("Dead Check", aim().dead_check);
         ui::checkbox("Distance Check", aim().distance_check);
@@ -138,10 +142,11 @@ void tabs::combat()
     ui::begin_panel("silent", silent_tabs, silent_tab);
     if (silent_tab == 0)
     {
+        ui::checkbox("Enabled", S.aim.silent_enabled);
+        ui::row("Keybind");
         ui::keybind(S.aim.silent_bind);
         ui::combo("Bind Mode", S.aim.silent_bind_mode, bind_modes);
         ui::combo("Method", S.aim.silent_method, silent_methods);
-        ui::checkbox("Enabled", S.aim.silent_enabled);
         ui::checkbox("Visible Check", S.aim.silent.visible_only);
         ui::checkbox("Dead Check", S.aim.silent.dead_check);
         ui::checkbox("Distance Check", S.aim.silent.distance_check);

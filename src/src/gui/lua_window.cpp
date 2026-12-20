@@ -109,7 +109,7 @@ namespace gui
         if (visible)
         {
             // matcha card chrome; the error state tints the title's accent dot
-            matcha_tool::rect b = matcha_tool::card("output", nullptr, 26.f, 6.f);
+            matcha_tool::rect b = matcha_tool::card("Output", nullptr, 30.f, 6.f);
             matcha_tool::body_bg_begin();
             ImGui::SetCursorPos(ImVec2(b.x, b.y));
             ImGui::PushStyleColor(ImGuiCol_ChildBg, col::control);
@@ -322,7 +322,7 @@ namespace gui
             scripts = list_scripts();
         }
 
-        constexpr float title_h = 30.f;
+        constexpr float title_h = 44.f;
         constexpr float btn_h = 28.f;
         constexpr float gap = 8.f;
         constexpr float tab_h = 24.f;
@@ -347,7 +347,7 @@ namespace gui
 
         ImVec2 wp = ImGui::GetWindowPos();
         ImVec2 ws = ImGui::GetWindowSize();
-        matcha_tool::rect body = matcha_tool::card("lua", open, title_h, margin);
+        matcha_tool::rect body = matcha_tool::card("Lua", open, title_h, margin);
         matcha_tool::body_bg_begin();
 
         const float body_w = body.w;

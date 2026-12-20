@@ -442,10 +442,10 @@ namespace gui
         if (!open || !*open)
             return;
 
-        constexpr float title_h = 30.f;
+        constexpr float title_h = 44.f;
         constexpr float margin = 8.f;
         constexpr float gap = 8.f;
-        constexpr float pad = 8.f;
+        constexpr float pad = 14.f;
 
         // первый показ — подтягиваем список сразу
         static bool first = true;
@@ -488,7 +488,7 @@ namespace gui
 
         ImVec2 wp = ImGui::GetWindowPos();
         ImVec2 ws = ImGui::GetWindowSize();
-        matcha_tool::rect body = matcha_tool::card("server explorer", open, title_h, margin);
+        matcha_tool::rect body = matcha_tool::card("Server Explorer", open, title_h, margin);
         matcha_tool::body_bg_begin();
 
         float body_top = body.y;
@@ -504,19 +504,13 @@ namespace gui
         float filter_w = 190.f;
         if (filter_w > body_w * 0.32f)
             filter_w = body_w * 0.32f;
+        float list_w = body_w - filter_w - gap;
 
-        // ---- левая колонка: фильтры + сессия ----
+        // ---- left column: filters + session (matcha panel) ----
         ImGui::SetCursorPos(ImVec2(0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_Border, col::outline);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
-        ImGui::BeginChild("##servers_filters", ImVec2(filter_w, body_h),
-            ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
-        ImGui::PopStyleVar();
+        matcha_tool::panel_begin("##servers_filters", "filters", ImVec2(filter_w, body_h));
         {
             ImVec2 fp = ImGui::GetWindowPos();
-            ImGui::GetWindowDrawList()->AddText(fp + ImVec2(pad, pad), col::text, "filters");
-
-            ImGui::SetCursorPos(ImVec2(pad, pad + 20.f));
             ImGui::TextDisabled("sort");
             const char* sorts[] = { "Players Desc", "Players Asc", "Ping Asc", "Ping Desc" };
             ui::combo("##server_sort", g_sort, sorts);
@@ -565,17 +559,15 @@ namespace gui
             ImGui::TextDisabled("LMB  copy share link");
             ImGui::TextDisabled("RMB  join server");
         }
-        ImGui::EndChild();
+        matcha_tool::panel_end();
 
         ImGui::SameLine(0.0f, gap);
-        ImGui::BeginChild("##servers_list", ImVec2(-1.f, body_h),
-            ImGuiChildFlags_Borders);
+        matcha_tool::panel_begin("##servers_list", "servers", ImVec2(list_w, body_h));
         {
             draw_server_list();
         }
-        ImGui::EndChild();
+        matcha_tool::panel_end();
 
-        ImGui::PopStyleColor(); // filters border
         ImGui::EndChild();      // servers_body
         matcha_tool::body_bg_end();
         matcha_tool::pop_scope();

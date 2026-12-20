@@ -34,6 +34,22 @@ namespace
     bool                    s_shown  = false;
     int                     s_w      = 0;
     int                     s_h      = 0;
+    int                     s_x      = 0;
+    int                     s_y      = 0;
+    bool                    s_has_pos = false;
+
+    void save_window_pos()
+    {
+        if (!s_hwnd)
+            return;
+        RECT rc{};
+        if (GetWindowRect(s_hwnd, &rc))
+        {
+            s_x = rc.left;
+            s_y = rc.top;
+            s_has_pos = true;
+        }
+    }
 
     void create_rtv()
     {
@@ -107,6 +123,9 @@ namespace
             int x = w.left + ((w.right - w.left) - s_w) / 2;
             int y = w.top + ((w.bottom - w.top) - s_h) / 2;
             SetWindowPos(s_hwnd, HWND_TOPMOST, x, y, s_w, s_h, SWP_NOACTIVATE);
+            s_x = x;
+            s_y = y;
+            s_has_pos = true;
         }
     }
 
@@ -161,7 +180,10 @@ namespace
         {
             POINT cur{};
             GetCursorPos(&cur);
-            SetWindowPos(s_hwnd, nullptr, cur.x - grab.x, cur.y - grab.y, 0, 0,
+            s_x = cur.x - grab.x;
+            s_y = cur.y - grab.y;
+            s_has_pos = true;
+            SetWindowPos(s_hwnd, nullptr, s_x, s_y, 0, 0,
                          SWP_NOSIZE | SWP_NOZORDER);
         }
     }
@@ -194,6 +216,7 @@ namespace
             break;
 
         case WM_CLOSE:
+            save_window_pos();
             ShowWindow(hwnd, SW_HIDE);
             s_shown = false;
             return 0;
@@ -234,6 +257,10 @@ bool init(HINSTANCE instance)
         x, y, s_w, s_h, nullptr, nullptr, instance, nullptr);
     if (!s_hwnd)
         return false;
+
+    s_x = x;
+    s_y = y;
+    s_has_pos = true;
 
     DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
     DwmSetWindowAttribute(s_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
@@ -294,6 +321,7 @@ void hide()
 {
     if (s_hwnd && s_shown)
     {
+        save_window_pos();
         ShowWindow(s_hwnd, SW_HIDE);
         s_shown = false;
     }
@@ -320,11 +348,21 @@ void tick()
         s_shown = want;
         if (want)
         {
-            center_on_cursor_monitor();
+            // reopen at the last position instead of snapping back to the centre
+            if (s_has_pos)
+            {
+                SetWindowPos(s_hwnd, HWND_TOPMOST, s_x, s_y, 0, 0,
+                             SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            else
+            {
+                center_on_cursor_monitor();
+            }
             force_foreground(s_hwnd);
         }
         else
         {
+            save_window_pos();
             ShowWindow(s_hwnd, SW_HIDE);
         }
     }

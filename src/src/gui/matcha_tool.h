@@ -89,10 +89,11 @@ namespace matcha_tool
     // --- window chrome -------------------------------------------------------
     struct rect { float x, y, w, h; };
 
-    // Draws the matcha card (translucent fill + hairline + title bar + close)
-    // for the current ImGui window and returns the body area, in window-local
-    // coordinates, ready for ui::begin_area().
-    inline rect card(const char* title, bool* open, float title_h = 30.f, float margin = 8.f)
+    // Draws the matcha card (translucent fill + hairline + title bar + close).
+    // The title bar copies the main menu's 44 px branded header: accent brand,
+    // dot separator, title, badge and the close button on the right.
+    // Returns the body area, in window-local coordinates.
+    inline rect card(const char* title, bool* open, float title_h = 44.f, float margin = 8.f)
     {
         const ImVec2 wp = ImGui::GetWindowPos();
         const ImVec2 ws = ImGui::GetWindowSize();
@@ -121,23 +122,41 @@ namespace matcha_tool
         dl->AddLine(ImVec2(wp.x + 1.f, wp.y + title_h),
                     ImVec2(wp.x + ws.x - 1.f, wp.y + title_h), fade(col::divider));
 
-        // accent dot + title (matcha's brand element)
+        // branded title row (matcha main menu): Ardvark + dot + title + badge
         const float cy = wp.y + title_h * 0.5f;
-        float tx = wp.x + 14.f;
-        dl->AddCircleFilled(ImVec2(tx + 1.f, cy), 2.5f, fade(col::accent));
+        const float ty = cy - ImGui::GetFontSize() * 0.5f;
+        float tx = wp.x + 18.f;
+        dl->AddText(ImVec2(tx, ty), fade(col::accent), "Ardvark");
+        tx += ImGui::CalcTextSize("Ardvark").x;
+        dl->AddCircleFilled(ImVec2(tx + 6.f, cy), 1.5f, fade(col::white(18)));
         tx += 11.f;
-        dl->AddText(ImVec2(tx, cy - ImGui::GetFontSize() * 0.5f), fade(col::accent), title);
+        dl->AddText(ImVec2(tx, ty), fade(col::text), title);
+        tx += ImGui::CalcTextSize(title).x + 7.f;
+
+        {
+            const char* badge = "Pro";
+            const float bw = ImGui::CalcTextSize(badge).x + 16.f;
+            const ImVec2 bmin(tx, cy - 8.f);
+            const ImVec2 bmax(bmin.x + bw, bmin.y + 16.f);
+            dl->AddRectFilled(bmin, bmax, fade(col::tint), 4.f);
+            dl->AddRect(bmin, bmax, fade(IM_COL32(181, 96, 96, 32)), 4.f);
+            dl->AddText(ImVec2(bmin.x + 8.f, cy - ImGui::GetFontSize() * 0.5f), fade(col::accent), badge);
+        }
 
         // close button: a geometric X that brightens on hover
-        const float bx = wp.x + ws.x - 20.f;
-        ImGui::SetCursorScreenPos(ImVec2(bx - 10.f, wp.y));
-        ImGui::InvisibleButton("##mt_close", ImVec2(28.f, title_h));
-        const bool xh = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked() && open)
-            *open = false;
-        const ImU32 xc = fade(xh ? col::bright : col::dim);
-        dl->AddLine(ImVec2(bx - 4.f, cy - 4.f), ImVec2(bx + 4.f, cy + 4.f), xc, 1.5f);
-        dl->AddLine(ImVec2(bx - 4.f, cy + 4.f), ImVec2(bx + 4.f, cy - 4.f), xc, 1.5f);
+        float close_x = 0.f;
+        if (open)
+        {
+            close_x = wp.x + ws.x - 22.f;
+            ImGui::SetCursorScreenPos(ImVec2(close_x - 10.f, wp.y));
+            ImGui::InvisibleButton("##mt_close", ImVec2(32.f, title_h));
+            const bool xh = ImGui::IsItemHovered();
+            if (ImGui::IsItemClicked())
+                *open = false;
+            const ImU32 xc = fade(xh ? col::bright : col::dim);
+            dl->AddLine(ImVec2(close_x - 4.f, cy - 4.f), ImVec2(close_x + 4.f, cy + 4.f), xc, 1.5f);
+            dl->AddLine(ImVec2(close_x - 4.f, cy + 4.f), ImVec2(close_x + 4.f, cy - 4.f), xc, 1.5f);
+        }
 
         return { margin, title_h + margin, ws.x - margin * 2.f, ws.y - title_h - margin * 2.f };
     }

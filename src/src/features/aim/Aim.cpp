@@ -1055,13 +1055,14 @@ namespace Cheat {
                 RaycastSilent::Ensure(false);
             }
 
-			if (g_Settings.aim.type != 2)
+			if (g_Settings.aim.aimbot_enabled)
 				draw_fov(aim_cfg);
-			draw_fov(silent_cfg);
+			if (g_Settings.aim.silent_enabled)
+				draw_fov(silent_cfg);
 
 			// aim key
 			bool aim_on = false;
-			if (g_Settings.aim.type != 2)
+			if (g_Settings.aim.aimbot_enabled)
 			{
 				if (g_Settings.aim.bind_mode == 2)
 				{
@@ -1103,6 +1104,12 @@ namespace Cheat {
 			// (раньше 0 = «общий бинд с аимом» — silent работал всегда вместе
 			//  с аимботом и дёргал камеру; теперь под silent нужен свой бинд)
 			bool silent_on = false;
+			if (!g_Settings.aim.silent_enabled)
+			{
+				s_silent_was = false;
+				s_silent_tog = false;
+			}
+			else
 			{
 				int sk = g_Settings.aim.silent_bind;
 				int sm = g_Settings.aim.silent_bind_mode;
@@ -1239,7 +1246,7 @@ namespace Cheat {
 							else if (s_flick_has_last_good)
 								sc.camera.SetRotation(s_flick_last_good_rot);
 						}
-						if (g_Settings.aim.type == 0)
+						if (g_Settings.aim.type != 1)
 							flick_restore_cursor();
 						flick_skip = true;
 						s_flick_last_ms = now_ms;
@@ -1268,7 +1275,7 @@ namespace Cheat {
 				}
 			}
 
-			if (aim_fire && !flick_skip && g_Settings.aim.type == 0)
+			if (aim_fire && !flick_skip && g_Settings.aim.type != 1)
 			{
 				AimMouse::Publish(aim_cfg, screen);
 			}

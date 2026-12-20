@@ -69,8 +69,8 @@ namespace gui
 
     static void info_row(ImDrawList* dl, ImVec2 pos, float w, float h, const char* label, const std::string& value, bool sep)
     {
-        dl->AddText(ImVec2(pos.x + 10.f, pos.y + (h - ImGui::GetTextLineHeight()) * 0.5f), col::text, label);
-        dl->AddText(ImVec2(pos.x + 80.f, pos.y + (h - ImGui::GetTextLineHeight()) * 0.5f), col::bright, value.c_str());
+        dl->AddText(ImVec2(pos.x + 14.f, pos.y + (h - ImGui::GetTextLineHeight()) * 0.5f), col::text, label);
+        dl->AddText(ImVec2(pos.x + 84.f, pos.y + (h - ImGui::GetTextLineHeight()) * 0.5f), col::bright, value.c_str());
         if (sep)
             dl->AddLine(ImVec2(pos.x, pos.y + h), ImVec2(pos.x + w, pos.y + h), col::divider);
     }
@@ -80,7 +80,7 @@ namespace gui
         if (!open || !*open)
             return;
 
-        constexpr float title_h = 30.f;
+        constexpr float title_h = 44.f;
         constexpr float margin = 8.f;
         constexpr float gap = 8.f;
 
@@ -110,7 +110,7 @@ namespace gui
         win_w = ws.x;
         win_h = ws.y;
 
-        matcha_tool::rect body = matcha_tool::card("decompiled", open, title_h, margin);
+        matcha_tool::rect body = matcha_tool::card("Decompiled", open, title_h, margin);
         matcha_tool::body_bg_begin();
 
         ed.readonly = true;
@@ -207,10 +207,10 @@ namespace gui
             sync_value_bufs();
         }
 
-        constexpr float title_h = 30.f;
+        constexpr float title_h = 44.f;
         constexpr float margin = 8.f;
         constexpr float gap = 8.f;
-        constexpr float header_h = 22.f;
+        constexpr float header_h = 30.f;
         constexpr float info_row_h = 24.f;
         constexpr float btn_h = 28.f;
         constexpr float gap_y = 8.f;
@@ -258,7 +258,7 @@ namespace gui
 
         ImVec2 wp = ImGui::GetWindowPos();
         ImVec2 ws = ImGui::GetWindowSize();
-        matcha_tool::rect body = matcha_tool::card("properties", open, title_h, margin);
+        matcha_tool::rect body = matcha_tool::card("Properties", open, title_h, margin);
         if (!*open)
             show_decompiled = false;
         matcha_tool::body_bg_begin();
@@ -293,8 +293,8 @@ namespace gui
             ImVec2 ip = ImGui::GetWindowPos();
             ImVec2 isz = ImGui::GetWindowSize();
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddText(ImVec2(ip.x + 10.f, ip.y + (header_h - ImGui::GetTextLineHeight()) * 0.5f), col::text, "info");
-            dl->AddLine(ImVec2(ip.x, ip.y + header_h), ImVec2(ip.x + isz.x, ip.y + header_h), col::divider);
+            dl->AddText(ImVec2(ip.x + 14.f, ip.y + 11.f), col::text, "info");
+            dl->AddLine(ImVec2(ip.x + 14.f, ip.y + header_h), ImVec2(ip.x + isz.x - 14.f, ip.y + header_h), col::divider);
 
             float y = ip.y + header_h;
             info_row(dl, ImVec2(ip.x, y), isz.x, info_row_h, "class", target.cls, true);
@@ -320,10 +320,10 @@ namespace gui
                 ImVec2 vsz = ImGui::GetWindowSize();
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 const char* hdr = is_hum ? "humanoid" : "value";
-                dl->AddText(ImVec2(vp.x + 10.f, vp.y + (header_h - ImGui::GetTextLineHeight()) * 0.5f), col::text, hdr);
-                dl->AddLine(ImVec2(vp.x, vp.y + header_h), ImVec2(vp.x + vsz.x, vp.y + header_h), col::divider);
+                dl->AddText(ImVec2(vp.x + 14.f, vp.y + 11.f), col::text, hdr);
+                dl->AddLine(ImVec2(vp.x + 14.f, vp.y + header_h), ImVec2(vp.x + vsz.x - 14.f, vp.y + header_h), col::divider);
 
-                constexpr float pad = 8.f;
+                constexpr float pad = 14.f;
                 float y = header_h + 4.f;
 
                 auto edit_row = [&](const char* label, char* buf, int buf_sz, auto apply) {
@@ -444,12 +444,12 @@ namespace gui
                 ImVec2 ap = ImGui::GetWindowPos();
                 ImVec2 asz = ImGui::GetWindowSize();
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                dl->AddText(ImVec2(ap.x + 10.f, ap.y + (header_h - ImGui::GetTextLineHeight()) * 0.5f), col::text, "actions");
-                dl->AddLine(ImVec2(ap.x, ap.y + header_h), ImVec2(ap.x + asz.x, ap.y + header_h), col::divider);
+                dl->AddText(ImVec2(ap.x + 14.f, ap.y + 11.f), col::text, "actions");
+                dl->AddLine(ImVec2(ap.x + 14.f, ap.y + header_h), ImVec2(ap.x + asz.x - 14.f, ap.y + header_h), col::divider);
 
                 const char* labels[] = { "dump", "save", "copy hex", "decompile" };
                 constexpr int count = 4;
-                constexpr float pad = 8.f;
+                constexpr float pad = 14.f;
                 constexpr float btn_gap = 6.f;
                 float total_w = asz.x - pad * 2.f;
                 float bw = (total_w - btn_gap * (count - 1)) / (float)count;

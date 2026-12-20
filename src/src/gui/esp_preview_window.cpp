@@ -12,7 +12,7 @@ namespace gui
         if (!open || !*open)
             return;
 
-        constexpr float title_h = 30.f;
+        constexpr float title_h = 44.f;
         constexpr float margin = 8.f;
         constexpr float gap = 8.f;
 
@@ -57,7 +57,7 @@ namespace gui
         // the glass pass has no ImGui clip list, so hand it the mask rect
         // directly while the matcha card is drawn
         glass::set_clip(clip_min.x, clip_min.y, clip_max.x, clip_max.y);
-        matcha_tool::rect body = matcha_tool::card("esp preview", open, title_h, margin);
+        matcha_tool::rect body = matcha_tool::card("ESP Preview", open, title_h, margin);
         glass::clear_clip();
 
         ImGui::SetCursorPos(ImVec2(body.x, body.y));
