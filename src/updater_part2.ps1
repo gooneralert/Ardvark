@@ -492,25 +492,182 @@ if (-not $vsInstall) {
     throw 'Could not find Visual Studio with the C++ workload. Install "Desktop development with C++" and try again.'
 }
 
+# ---- Helper: run VsDevCmd in a cmd session and import its environment variables ----
+function Import-VsDevEnvironment {
+    param([string]$VsDevCmd)
+
+    $envOutput = & cmd.exe /d /c "`"$VsDevCmd`" -arch=x64 >nul 2>&1 && set"
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Failed to set up the Visual Studio build environment.'
+    }
+    foreach ($line in $envOutput) {
+        if ($line -match '^([^=]+)=(.*)$') {
+            [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
+        }
+    }
+}
+
+# ---- Helper: true when the environment has the Windows SDK headers and libraries ----
+function Test-WindowsSdkEnvironment {
+    if (-not $env:WindowsSdkDir) { return $false }
+    if (-not $env:INCLUDE -or -not $env:LIB) { return $false }
+
+    $headers = @{}
+    foreach ($dir in ($env:INCLUDE -split ';')) {
+        if (-not $dir) { continue }
+        $path = $dir.TrimEnd('\')
+        foreach ($header in @('ctype.h', 'stddef.h', 'Windows.h', 'd3d11.h')) {
+            if (-not $headers.ContainsKey($header) -and (Test-Path -LiteralPath (Join-Path $path $header) -PathType Leaf)) {
+                $headers[$header] = $true
+            }
+        }
+    }
+
+    $libs = @{}
+    foreach ($dir in ($env:LIB -split ';')) {
+        if (-not $dir) { continue }
+        $path = $dir.TrimEnd('\')
+        foreach ($lib in @('kernel32.lib', 'd3d11.lib')) {
+            if (-not $libs.ContainsKey($lib) -and (Test-Path -LiteralPath (Join-Path $path $lib) -PathType Leaf)) {
+                $libs[$lib] = $true
+            }
+        }
+    }
+
+    return ($headers.Count -eq 4 -and $libs.Count -eq 2)
+}
+
+# ---- Helper: add a Windows 10/11 SDK that is on this PC but missing from the environment ----
+function Add-InstalledWindowsSdkToEnvironment {
+    $roots = @()
+    foreach ($key in @('HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots')) {
+        try {
+            $root = (Get-ItemProperty -LiteralPath $key -ErrorAction Stop).KitsRoot10
+            if ($root) { $roots += $root }
+        } catch { }
+    }
+    if (${env:ProgramFiles(x86)}) { $roots += (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10') }
+    if ($env:ProgramFiles)        { $roots += (Join-Path $env:ProgramFiles 'Windows Kits\10') }
+
+    foreach ($root in ($roots | Select-Object -Unique)) {
+        $root = "$($root.TrimEnd('\'))\"
+        $includeRoot = Join-Path $root 'Include'
+        if (-not (Test-Path -LiteralPath $includeRoot -PathType Container)) { continue }
+
+        $versions = @(Get-ChildItem -LiteralPath $includeRoot -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Name } -Descending)
+
+        foreach ($version in $versions) {
+            $ver = $version.Name
+            $ucrt = Join-Path $root "Include\$ver\ucrt"
+            $um = Join-Path $root "Include\$ver\um"
+            $libUcrt = Join-Path $root "Lib\$ver\ucrt\x64"
+            $libUm = Join-Path $root "Lib\$ver\um\x64"
+            $complete = (Test-Path -LiteralPath (Join-Path $ucrt 'ctype.h') -PathType Leaf) -and
+                        (Test-Path -LiteralPath (Join-Path $um 'Windows.h') -PathType Leaf) -and
+                        (Test-Path -LiteralPath (Join-Path $um 'd3d11.h') -PathType Leaf) -and
+                        (Test-Path -LiteralPath (Join-Path $libUcrt 'libucrt.lib') -PathType Leaf) -and
+                        (Test-Path -LiteralPath (Join-Path $libUm 'kernel32.lib') -PathType Leaf) -and
+                        (Test-Path -LiteralPath (Join-Path $libUm 'd3d11.lib') -PathType Leaf)
+            if (-not $complete) { continue }
+
+            # Variables that MSBuild and VsDevCmd read to locate the SDK.
+            $env:WindowsSdkDir = $root
+            $env:WindowsSdkDir_10 = $root
+            $env:UniversalCRTSdkDir = $root
+            $env:UniversalCRTSdkDir_10 = $root
+            $env:UCRTContentRoot = $root
+            $env:WindowsSDKVersion = "$ver\"
+            $env:UCRTVersion = $ver
+            $env:WindowsSdkBinPath = Join-Path $root 'bin\'
+            $env:WindowsSdkVerBinPath = Join-Path $root "bin\$ver\"
+
+            # INCLUDE: SDK headers for cl.exe, then the paths that were already there.
+            $sdkIncludes = @()
+            foreach ($part in @('ucrt', 'um', 'shared', 'winrt', 'cppwinrt')) {
+                $dir = Join-Path $root "Include\$ver\$part"
+                if (Test-Path -LiteralPath $dir -PathType Container) { $sdkIncludes += $dir }
+            }
+            $oldIncludes = @($env:INCLUDE -split ';' | Where-Object { $_ -and ($_ -notmatch '(?i)\\Windows Kits\\10\\+include\\') })
+            $env:INCLUDE = (@($sdkIncludes) + $oldIncludes) -join ';'
+
+            # LIB: SDK libraries for the linker, then the paths that were already there.
+            $oldLibs = @($env:LIB -split ';' | Where-Object { $_ -and ($_ -notmatch '(?i)\\Windows Kits\\10\\+lib\\') })
+            $env:LIB = (@($libUcrt, $libUm) + $oldLibs) -join ';'
+
+            # PATH: SDK tools such as rc.exe and mt.exe.
+            $sdkBin = Join-Path $root "bin\$ver\x64"
+            if (Test-Path -LiteralPath $sdkBin -PathType Container) {
+                $oldPath = @($env:PATH -split ';' | Where-Object { $_ -and ($_ -notmatch '(?i)\\Windows Kits\\10\\+bin\\') })
+                $env:PATH = (@($sdkBin) + $oldPath) -join ';'
+            }
+            return $true
+        }
+    }
+    return $false
+}
+
+# ---- Helper: add the Windows 11 SDK component through the Visual Studio Installer ----
+function Install-WindowsSdkComponent {
+    param([string]$VsInstall)
+
+    $setup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
+    if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) {
+        $setup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vs_installer.exe'
+    }
+    if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { return $false }
+
+    Write-Host '    Windows SDK is missing. Adding it to Visual Studio (accept the Windows permission prompt)...'
+    $installerArgs = @('modify', '--installPath', "`"$VsInstall`"", '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.26100', '--quiet', '--norestart')
+    try {
+        $process = Start-Process -FilePath $setup -ArgumentList $installerArgs -Verb RunAs -Wait -PassThru
+    } catch {
+        Write-Host "    Could not start the Visual Studio Installer: $($_.Exception.Message)"
+        return $false
+    }
+    if ($process.ExitCode -eq 0 -or $process.ExitCode -eq 3010) {
+        Write-Host '[+] Windows SDK installed.'
+        return $true
+    }
+    Write-Host "    Visual Studio Installer exited with code $($process.ExitCode)."
+    return $false
+}
+
 Write-Host '[*] Setting up the MSBuild / VC environment...'
 $vsDevCmd = Join-Path $vsInstall 'Common7\Tools\VsDevCmd.bat'
 if (-not (Test-Path $vsDevCmd)) {
     throw "VsDevCmd.bat not found: $vsDevCmd"
 }
 
-# Run VsDevCmd in a cmd session and import its environment variables.
-$envOutput = & cmd.exe /d /c "`"$vsDevCmd`" -arch=x64 >nul 2>&1 && set"
-if ($LASTEXITCODE -ne 0) {
-    throw 'Failed to set up the Visual Studio build environment.'
-}
-foreach ($line in $envOutput) {
-    if ($line -match '^([^=]+)=(.*)$') {
-        [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
+Import-VsDevEnvironment -VsDevCmd $vsDevCmd
+$useEnvironmentPaths = $false
+
+# A VS install without the Windows SDK builds nothing (missing ctype.h, Windows.h, ...).
+# Check for the SDK, use one that is already on disk, or install it first.
+if (-not (Test-WindowsSdkEnvironment)) {
+    Write-Host '[*] Windows SDK not found in the build environment. Checking for an installed Windows SDK...'
+    if (Add-InstalledWindowsSdkToEnvironment) {
+        $useEnvironmentPaths = $true
+        Write-Host "[+] Using the Windows SDK at $env:WindowsSdkDir"
+    } elseif (Install-WindowsSdkComponent -VsInstall $vsInstall) {
+        Import-VsDevEnvironment -VsDevCmd $vsDevCmd
+        if (-not (Test-WindowsSdkEnvironment)) {
+            if (Add-InstalledWindowsSdkToEnvironment) { $useEnvironmentPaths = $true }
+        }
+    }
+    if (-not (Test-WindowsSdkEnvironment)) {
+        throw 'The Windows SDK was not found. Install the "Windows 11 SDK" component in the Visual Studio Installer (Individual components) or from https://developer.microsoft.com/windows/downloads/windows-sdk/ and run the updater again.'
     }
 }
 
 Write-Host '[*] Building external (MSBuild Release x64)...'
-& msbuild (Join-Path $scriptDir 'jewsploit.sln') /m /p:Configuration=Release /p:Platform=x64 /v:minimal
+$msbuildArgs = @((Join-Path $scriptDir 'jewsploit.sln'), '/m', '/p:Configuration=Release', '/p:Platform=x64', '/v:minimal')
+if ($useEnvironmentPaths) {
+    # Make MSBuild take the compiler, include and library paths from this environment.
+    $msbuildArgs += '/p:UseEnv=true'
+}
+& msbuild @msbuildArgs
 if ($LASTEXITCODE -ne 0) {
     throw "Build failed (exit code $LASTEXITCODE)."
 }
