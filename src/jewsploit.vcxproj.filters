@@ -461,6 +461,7 @@
     <ClInclude Include="src\features\lua\vm\Reflect.h" />
     <ClInclude Include="src\features\lua\vm\LuaBridge.h" />
     <ClInclude Include="src\features\lua\vm\LuaGc.h" />
+    <ClInclude Include="src\features\lua\vm\LuaGcExt.h" />
     <ClInclude Include="src\features\lua\vm\LuaMem.h" />
     <ClInclude Include="src\features\lua\vm\FissionEmbed.h" />
   </ItemGroup>
@@ -782,6 +783,7 @@
     <ClCompile Include="src\features\lua\vm\LuaDrawing.cpp" />
     <ClCompile Include="src\features\lua\vm\LuaScripts.cpp" />
     <ClCompile Include="src\features\lua\vm\LuaGc.cpp" />
+    <ClCompile Include="src\features\lua\vm\LuaGcExt.cpp" />
     <ClCompile Include="src\features\lua\vm\LuaMem.cpp" />
     <ClCompile Include="src\features\lua\vm\ScriptBytecode.cpp" />
     <ClCompile Include="src\features\lua\vm\FissionEmbed.cpp" />

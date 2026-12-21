@@ -604,16 +604,55 @@ namespace PrimitiveFlags {
 }
 
 namespace LuauObject {
-    constexpr uintptr_t page_size = 0x20;
+    constexpr uintptr_t marked = 0x2;
+    constexpr uintptr_t memcat = 0x1;
+    constexpr uintptr_t node_key = 0x10;
+    constexpr uintptr_t node_keytt = 0x1c;
+    constexpr uintptr_t node_size = 0x20;
     constexpr uintptr_t page_block = 0x24;
     constexpr uintptr_t page_data = 0x40;
-    constexpr uintptr_t string_len = 0x14;
+    constexpr uintptr_t page_next = 0x8;
+    constexpr uintptr_t page_size = 0x20;
     constexpr uintptr_t string_data = 0x18;
+    constexpr uintptr_t string_len = 0x14;
+    constexpr uintptr_t table_array = 0x28;
+    constexpr uintptr_t table_gclist = 0x18;
+    constexpr uintptr_t table_lsz = 0x4;
+    constexpr uintptr_t table_node = 0x20;
+    constexpr uintptr_t table_sizearray = 0x8;
+    constexpr uintptr_t tt = 0x0;
+    constexpr uintptr_t tv_tt = 0xc;
 }
 
 namespace LuauGlobal {
-    constexpr uintptr_t page_next_all = 0x8;
+    constexpr uintptr_t GCthreshold = 0x0;
+    constexpr uintptr_t currentwhite = 0x12;
     constexpr uintptr_t dummynode = 0x6c1b170;
+    constexpr uintptr_t gcopages = 0x1b8;
+    constexpr uintptr_t gcopages_large = 0x4b0;
+    constexpr uintptr_t gcopages_domains = 0x2f00;
+    constexpr uintptr_t gcopages_domain_stride = 0x150;
+    constexpr uintptr_t gcopages_domain_count = 8;
+    constexpr uintptr_t gcpause = 0x60;
+    constexpr uintptr_t gcstate = 0x11;
+    constexpr uintptr_t gcstepmul = 0x64;
+    constexpr uintptr_t gcstepsize = 0x68;
+    constexpr uintptr_t gray = 0x18;
+    constexpr uintptr_t grayagain = 0x28;
+    constexpr uintptr_t mainthread = 0x1e8;
+    constexpr uintptr_t page_next_all = 0x8;
+    constexpr uintptr_t page_next_free = 0x18;
+    constexpr uintptr_t strt_hash = 0x48;
+    constexpr uintptr_t strt_size = 0x40;
+    constexpr uintptr_t totalbytes = 0x8;
+    constexpr uintptr_t weak = 0x20;
+}
+
+namespace LuaState {
+    constexpr uintptr_t Base = 0x30;
+    constexpr uintptr_t Global = 0x20;
+    constexpr uintptr_t Top = 0x18;
+    constexpr uintptr_t TypeTag = 0x0;
 }
 
 namespace World {
@@ -913,6 +952,11 @@ namespace ProximityPrompt {
 }
 
 namespace ScriptContext {
+    constexpr uintptr_t LuaState = 0x438;
+    constexpr uintptr_t LuaState2 = 0x438;
+    constexpr uintptr_t LuaStateAlt = 0x758;
+    constexpr uintptr_t LuaStateCore = 0x758;
+    constexpr uintptr_t LuaStateMain = 0x438;
     constexpr uintptr_t RequireBypass = 0xB58;
 }
 

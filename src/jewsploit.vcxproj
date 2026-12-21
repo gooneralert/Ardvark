@@ -411,6 +411,7 @@ xcopy /y /i /d "$(ProjectDir)src\gui\matcha-ui\assets\fonts\*" "$(TargetDir)asse
     <ClInclude Include="src\features\lua\vm\Reflect.h" />
     <ClInclude Include="src\features\lua\vm\LuaBridge.h" />
     <ClInclude Include="src\features\lua\vm\LuaGc.h" />
+    <ClInclude Include="src\features\lua\vm\LuaGcExt.h" />
     <ClInclude Include="src\features\lua\vm\LuaMem.h" />
     <ClInclude Include="src\features\lua\vm\LuaFiles.h" />
     <ClInclude Include="src\features\lua\vm\LuaPreprocess.h" />
@@ -616,6 +617,7 @@ xcopy /y /i /d "$(ProjectDir)src\gui\matcha-ui\assets\fonts\*" "$(TargetDir)asse
     <ClCompile Include="src\features\lua\vm\LuaDrawing.cpp" />
     <ClCompile Include="src\features\lua\vm\LuaScripts.cpp" />
     <ClCompile Include="src\features\lua\vm\LuaGc.cpp" />
+    <ClCompile Include="src\features\lua\vm\LuaGcExt.cpp" />
     <ClCompile Include="src\features\lua\vm\LuaMem.cpp" />
   <ClCompile Include="src\features\lua\vm\LuaFiles.cpp" />
   <ClCompile Include="src\features\lua\vm\LuaPreprocess.cpp" />

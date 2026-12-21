@@ -5,6 +5,7 @@
 #include "LuaDrawing.h"
 #include "LuaScripts.h"
 #include "LuaGc.h"
+#include "LuaGcExt.h"
 #include "LuaMem.h"
 #include "LuaFiles.h"
 #include "LuaPreprocess.h"
@@ -3124,6 +3125,7 @@ void RegisterApi(lua_State* L)
 	LuaDrawing::Register(L);
 	LuaScripts::Register(L);
 	LuaGc::Register(L);
+	LuaGcExt::Register(L);
 	LuaMem::Register(L);
 	LuaFiles::Register(L);
 	LuaBridge::Register(L);
