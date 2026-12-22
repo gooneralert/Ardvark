@@ -1,93 +1,146 @@
-﻿# updater.ps1 - Part 1 of 2
-# Downloads the latest Ardvark source from GitHub and installs it into src,
-# then boots Part 2 (src\updater_part2.ps1) from inside the freshly installed src.
+# updater.ps1 - downloads the latest Ardvark release and installs it
 #
-# Part 2 does everything else: offset merge into Offsets.h, MSBuild (Release x64),
-# and the Ardvark.lnk shortcut. It ships inside the repo's src/ folder.
-# Downloads in both parts use curl.exe.
+# Files come from the latest GitHub release of gooneralert/Ardvark:
+#   Ardvark.exe  - the app. It is copied next to this script.
+#   assets.zip   - the "assets" and "fonts" folders that must sit beside the exe.
+# Downloads use curl.exe.
 #
-# Parameters (optional, passed through to Part 2):
-#   -OutputFile : path to output file (default: src\src\core\roblox\offsets\Offsets.h)
-#   -TheosUrl   : URL for theos offsets (default: https://offsets.imtheo.lol/offsets.hpp)
-#   -JonahUrl   : explicit Jonah URL (default: auto-built from version)
-#                        a local file path is also accepted (e.g. "C:\offsets\jonah.h")
-#   -Version    : explicit version string (default: extracted from theos)
+# After the files are installed, a shortcut (Ardvark.lnk) is created next
+# to this script and points to Ardvark.exe.
 
 [CmdletBinding()]
-param(
-    [string]$OutputFile = 'src\src\core\roblox\offsets\Offsets.h',
-    [string]$TheosUrl     = 'https://offsets.imtheo.lol/offsets.hpp',
-    [string]$JonahUrl     = '',
-    [string]$Version      = ''
-)
+param()
 
-$ErrorActionPreference = 'Stop'
-$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Repo          = 'gooneralert/Ardvark'
+$ApiUrl        = "https://api.github.com/repos/$Repo/releases/latest"
+$FallbackBase  = "https://github.com/$Repo/releases/latest/download"
+$ExeName       = 'Ardvark.exe'
+$AssetsZipName = 'assets.zip'
 
-$RepoZipUrl  = 'https://github.com/gooneralert/Ardvark/archive/refs/heads/main.zip'
-$TempZip     = Join-Path $env:TEMP 'ardvark_src_update.zip'
-$TempExtract = Join-Path $env:TEMP 'ardvark_src_update'
-$SrcDir      = Join-Path $scriptDir 'src'
-
-# ---- Step 1: delete the existing src folder ----
-Write-Host '[*] Deleting existing src folder...'
-if (Test-Path $SrcDir) {
-    Remove-Item -Path $SrcDir -Recurse -Force
-    if (Test-Path $SrcDir) { throw 'Failed to delete the src folder.' }
-}
-Write-Host '[+] src deleted.'
-
-# ---- Step 2: download + extract + install the latest src (via curl.exe) ----
-Write-Host '[*] Downloading latest repo from GitHub (using curl.exe)...'
-if (Test-Path $TempZip) { Remove-Item -Path $TempZip -Force }
-curl.exe -L --fail --silent --show-error -A "Mozilla/5.0" -o $TempZip $RepoZipUrl
-if ($LASTEXITCODE -ne 0) { throw "Failed to download the repo (curl exit code $LASTEXITCODE)." }
-
-Write-Host '[*] Extracting archive...'
-if (Test-Path $TempExtract) { Remove-Item -Path $TempExtract -Recurse -Force }
-New-Item -ItemType Directory -Path $TempExtract -Force | Out-Null
-
-# Try tar first (built-in on Win10/11), then fall back to .NET ZipFile
 try {
-    tar -xf $TempZip -C $TempExtract 2>$null
-    if ($LASTEXITCODE -ne 0) { throw "tar failed exit $LASTEXITCODE" }
+    $ErrorActionPreference = 'Stop'
+    $scriptDir = $PSScriptRoot
+    if (-not $scriptDir) { $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path }
+
+    $tempDir = Join-Path $env:TEMP 'ardvark_update'
+    if (Test-Path -LiteralPath $tempDir) { Remove-Item -LiteralPath $tempDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
+
+    # ---- Step 1: find the latest release ----
+    Write-Host '[*] Checking the latest Ardvark release...'
+    $exeUrl = $null
+    $zipUrl = $null
+    $tag = ''
+    try {
+        $apiText = & curl.exe -sL --fail -A 'Ardvark-Updater' -H 'Accept: application/vnd.github+json' --max-time 30 $ApiUrl
+        if ($LASTEXITCODE -eq 0 -and $apiText) {
+            $release = $apiText | ConvertFrom-Json
+            $tag = [string]$release.tag_name
+            foreach ($asset in @($release.assets)) {
+                if ($asset.name -ieq $ExeName) { $exeUrl = [string]$asset.browser_download_url }
+                elseif ($asset.name -ieq $AssetsZipName) { $zipUrl = [string]$asset.browser_download_url }
+            }
+            if (-not $exeUrl) {
+                $other = @($release.assets | Where-Object { $_.name -match '\.exe$' }) | Select-Object -First 1
+                if ($other) { $exeUrl = [string]$other.browser_download_url }
+            }
+        }
+    } catch { }
+    if (-not $exeUrl) { $exeUrl = "$FallbackBase/$ExeName" }
+    if (-not $zipUrl) { $zipUrl = "$FallbackBase/$AssetsZipName" }
+    if ($tag) {
+        Write-Host "[*] Latest release is $tag."
+    } else {
+        Write-Host '[*] Using the latest release download link.'
+    }
+
+    # ---- Step 2: download the exe ----
+    Write-Host '[*] Downloading Ardvark.exe (using curl.exe)...'
+    $newExe = Join-Path $tempDir $ExeName
+    & curl.exe -L --fail --silent --show-error -A 'Ardvark-Updater' -o $newExe $exeUrl
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to download Ardvark.exe (curl exit code $LASTEXITCODE). Check your internet connection and that a release exists at https://github.com/$Repo/releases/latest"
+    }
+    if (-not (Test-Path -LiteralPath $newExe -PathType Leaf)) {
+        throw 'Download failed: Ardvark.exe was not saved.'
+    }
+
+    # A real Windows program starts with "MZ".
+    $stream = [System.IO.File]::OpenRead($newExe)
+    try {
+        $magic = New-Object byte[] 2
+        $read = $stream.Read($magic, 0, 2)
+    } finally {
+        $stream.Close()
+    }
+    if ($read -lt 2 -or $magic[0] -ne 0x4D -or $magic[1] -ne 0x5A) {
+        throw 'The downloaded file is not a Windows program. The release file may be wrong.'
+    }
+
+    # ---- Step 3: download assets.zip (fonts and assets folders) ----
+    $newZip = Join-Path $tempDir $AssetsZipName
+    & curl.exe -sL --fail -A 'Ardvark-Updater' -o $newZip $zipUrl
+    $haveZip = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath $newZip -PathType Leaf) -and ((Get-Item -LiteralPath $newZip).Length -gt 0)
+    if (-not $haveZip) {
+        Write-Host '[!] assets.zip was not found in the release. Fonts and assets are not updated.'
+    }
+
+    # ---- Step 4: install the new exe ----
+    $targetExe = Join-Path $scriptDir $ExeName
+    Write-Host '[*] Installing Ardvark.exe...'
+    try {
+        Copy-Item -LiteralPath $newExe -Destination $targetExe -Force
+    } catch {
+        throw 'Could not replace Ardvark.exe. Close Ardvark and run the updater again.'
+    }
+
+    # ---- Step 5: install the fonts and assets folders ----
+    if ($haveZip) {
+        Write-Host '[*] Installing fonts and assets...'
+        $extractDir = Join-Path $tempDir 'extracted'
+        New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+        $extracted = $false
+        try {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($newZip, $extractDir)
+            $extracted = $true
+        } catch { }
+        if (-not $extracted) {
+            Write-Host '[!] Could not extract assets.zip. Fonts and assets are not updated.'
+        } else {
+            foreach ($folder in @('assets', 'fonts')) {
+                $from = Join-Path $extractDir $folder
+                if (-not (Test-Path -LiteralPath $from -PathType Container)) { continue }
+                $to = Join-Path $scriptDir $folder
+                if (-not (Test-Path -LiteralPath $to -PathType Container)) {
+                    New-Item -ItemType Directory -Path $to -Force | Out-Null
+                }
+                Copy-Item -Path (Join-Path $from '*') -Destination $to -Recurse -Force
+            }
+        }
+    }
+
+    # ---- Step 6: create or refresh the shortcut ----
+    Write-Host '[*] Creating shortcut...'
+    $shortcutPath = Join-Path $scriptDir 'Ardvark.lnk'
+    $wsShell = New-Object -ComObject WScript.Shell
+    $shortcut = $wsShell.CreateShortcut($shortcutPath)
+    $shortcut.TargetPath = $targetExe
+    $shortcut.WorkingDirectory = $scriptDir
+    $shortcut.Save()
+
+    Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+
+    Write-Host ''
+    Write-Host '[+] Ardvark is up to date.'
+    if ($tag) { Write-Host "    Release  : $tag" }
+    Write-Host "    App      : $targetExe"
+    Write-Host "    Shortcut : $shortcutPath"
+    Write-Host ''
+    exit 0
 } catch {
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::ExtractToDirectory($TempZip, $TempExtract)
+    Write-Host ''
+    Write-Host "[!] Error: $($_.Exception.Message)"
+    if ($tempDir) { Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue }
+    exit 1
 }
-if (-not (Test-Path $TempExtract)) { throw 'Extraction failed.' }
-
-# The zip extracts under a top-level "<Repo>-<branch>" folder; find its src.
-$extractedSrc = Join-Path $TempExtract 'Ardvark-main\src'
-if (-not (Test-Path $extractedSrc)) { $extractedSrc = Join-Path $TempExtract 'Ardvark-master\src' }
-if (-not (Test-Path $extractedSrc)) {
-    throw 'Could not find the src folder inside the downloaded archive.'
-}
-
-Write-Host '[*] Copying src folder into place...'
-Copy-Item -Path $extractedSrc -Destination $SrcDir -Recurse -Force
-
-Write-Host '[*] Cleaning up temporary files...'
-Remove-Item -Path $TempExtract -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item -Path $TempZip -Force -ErrorAction SilentlyContinue
-Write-Host '[+] src updated.'
-
-# ---- Step 3: boot Part 2 from inside the freshly installed src ----
-# Resolve the output path to an absolute path first, so Part 2 (which lives
-# inside src) does not double-prefix its own script directory.
-if (-not [System.IO.Path]::IsPathRooted($OutputFile)) {
-    $OutputFile = Join-Path $scriptDir $OutputFile
-}
-
-$part2 = Join-Path $SrcDir 'updater_part2.ps1'
-if (-not (Test-Path $part2)) {
-    throw 'updater_part2.ps1 not found inside the installed src.'
-}
-
-Write-Host ''
-Write-Host '[+] Part 1 complete - src installed.'
-Write-Host "[*] Booting Part 2 from installed src: $part2"
-Write-Host ''
-
-& $part2 -OutputFile $OutputFile -TheosUrl $TheosUrl -JonahUrl $JonahUrl -Version $Version
-
